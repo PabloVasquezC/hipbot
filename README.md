@@ -83,9 +83,11 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   Vercel, con un modelo de voz abierto y sin servicios pagos. `lib/voz/rapeo.dart` se lo
   pide y lo ajusta al tempo de la pista. Sin conexión habla la voz del teléfono.
 - `lib/voz/rivales.dart` lista a los rivales: qué voz usa cada uno y con qué tono.
-- La pista no cambia de volumen en toda la batalla. Una pausa corta separa versos y una
-  larga cierra el turno; si al formato le faltan líneas, se espera más. La batalla sigue
-  sola hasta que el usuario calla o toca «Terminar».
+- La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
+  reloj: un compás de cuenta («3, 2, 1, ¡tiempo!») y uno por línea. El micrófono abre
+  medio golpe antes y cierra medio golpe después. En libre lo cierra una pausa larga, y
+  los compases dicen cuántos versos fueron. La batalla sigue sola hasta completar las
+  pasadas, o hasta que el usuario calla o toca «Terminar».
 - En iPhone, Safari a veces deja de entregar lo que oye
   ([WebKit 321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Por eso hay un
   tope de espera, y el texto siempre está disponible.

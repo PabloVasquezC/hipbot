@@ -22,6 +22,13 @@ const hzVoz = 24000;
 /// que va antes de la primera vocal.
 const adelanto = 0.3;
 
+/// La cuenta antes de cada turno: un compás, una palabra por golpe.
+const textoCuenta = 'tres dos uno tiempo';
+const lugaresCuenta = [0.0, 4.0, 8.0, 10.0, 12.0, 14.0];
+
+/// Lo más que se espera a la voz de la cuenta. Si no llega, se ve sin oírse.
+const esperaCuenta = Duration(milliseconds: 2500);
+
 /// Un verso dicho y el segundo en que empieza la vocal de cada sílaba.
 class Toma {
   const Toma(this.muestras, this.vocales);
@@ -58,25 +65,51 @@ class Estudio {
       _toma(verso, rival.voz).then((_) {}, onError: (_) {});
 
   /// El verso listo para sonar, con su compás empezando en [adelanto].
-  Future<Float32List> grabar(String verso, Rival rival, Pista pista) async {
-    final toma = await _toma(verso, rival.voz);
+  Future<Float32List> grabar(
+    String verso,
+    Rival rival,
+    Pista pista, [
+    List<double>? donde,
+  ]) async {
+    final toma = await _toma(verso, rival.voz, donde);
     final salida = Float32List(
       ((adelanto + pista.compas + 0.7) * hzVoz).ceil(),
     );
     ajustar(_afinar(toma, rival.tono), [
-      for (final l in lugares(cantar(palabras(verso))))
+      for (final l in donde ?? lugares(cantar(palabras(verso))))
         adelanto + pista.momento(l),
     ], salida);
     if (rival.metal) _metalizar(salida);
     return salida;
   }
 
-  Future<Toma> _toma(String verso, String voz) {
+  final _cuentas = <(Rival, Pista), Future<Float32List>>{};
+
+  /// «Tres, dos, uno, ¡tiempo!», una palabra por golpe. Empieza en [adelanto],
+  /// como un verso.
+  Future<Float32List> cuenta(Rival rival, Pista pista) {
+    final clave = (rival, pista);
+    final cuenta = _cuentas[clave] ??= grabar(
+      textoCuenta,
+      rival,
+      pista,
+      lugaresCuenta,
+    );
+    cuenta.then(
+      (_) {},
+      onError: (_) {
+        _cuentas.remove(clave);
+      },
+    );
+    return cuenta;
+  }
+
+  Future<Toma> _toma(String verso, String voz, [List<double>? donde]) {
     final clave = '$voz $verso';
     final sabida = _tomas[clave];
     if (sabida != null) return sabida;
     if (_tomas.length > 40) _tomas.remove(_tomas.keys.first);
-    final toma = _tomas[clave] = _pedir(verso, voz);
+    final toma = _tomas[clave] = _pedir(verso, voz, donde);
     // Puede haber sido la conexión: la próxima vez se intenta de nuevo.
     toma.then(
       (_) {},
@@ -87,7 +120,7 @@ class Estudio {
     return toma;
   }
 
-  Future<Toma> _pedir(String verso, String voz) async {
+  Future<Toma> _pedir(String verso, String voz, List<double>? donde) async {
     final silabas = cantar(palabras(verso));
     final respuesta = await _red
         .get(
@@ -97,7 +130,7 @@ class Estudio {
               'toma': jsonEncode({
                 'silabas': fonetico(silabas),
                 'palabra': [for (final s in silabas) s.palabra],
-                'lugares': lugares(silabas),
+                'lugares': donde ?? lugares(silabas),
                 'golpe': silabas.last.acento,
               }),
             },

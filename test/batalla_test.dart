@@ -11,6 +11,7 @@ import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
 import 'package:hipbot/voz/voz.dart';
 import 'package:hipbot/widgets/escenario.dart';
+import 'package:hipbot/widgets/marcha.dart';
 import 'package:hipbot/widgets/verso.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +22,9 @@ class VozFalsa implements Voz {
   Rival? rival;
   Completer<String?>? verso;
   void Function(String)? alOir;
-  int? lineas;
+  Duration? durante;
+  var cuentas = 0;
+  Falla? sinPermiso;
 
   @override
   var puedeEscuchar = true;
@@ -30,7 +33,12 @@ class VozFalsa implements Voz {
   @override
   void pararPista() => pista = null;
   @override
-  Future<void> alCompas() async {}
+  Future<void> prepararOido() async {
+    if (sinPermiso case final falla?) throw FallaDeVoz(falla);
+  }
+
+  @override
+  Future<void> contar(Rival rival, Pista pista) async => cuentas++;
   @override
   Future<void> rapear(
     List<String> versos,
@@ -46,9 +54,9 @@ class VozFalsa implements Voz {
   @override
   Future<void> decir(String texto) async => dichos.add(texto);
   @override
-  Future<String?> escuchar(void Function(String) alOir, {int lineas = 1}) {
+  Future<String?> escuchar(void Function(String) alOir, {Duration? durante}) {
     this.alOir = alOir;
-    this.lineas = lineas;
+    this.durante = durante;
     return (verso = Completer()).future;
   }
 
@@ -328,7 +336,8 @@ void main() {
       await t.pumpAndSettle();
       await tocar(t, 'Batallar con la voz');
       await t.pumpAndSettle();
-      expect(voz.lineas, 8);
+      // Ocho compases, y medio golpe de más en cada punta.
+      expect(voz.durante, Duration(microseconds: 60000000 ~/ 90 * 33));
       expect(find.text('Te escucho, tira tus 8 líneas'), findsOneWidget);
       voz.verso!.complete('$cuarteta\n$cuarteta');
       voz.verso = null;
@@ -337,6 +346,58 @@ void main() {
       expect(voz.verso, isNull);
       expect(voz.pista, isNull);
       expect(find.text('Se acabó el 8x8'), findsOneWidget);
+    });
+
+    testWidgets('cuenta 3, 2, 1 y muestra el tiempo que queda', (t) async {
+      await abrir(t);
+      await tocar(t, '4x4');
+      await t.pumpAndSettle();
+      await tocar(t, 'Batallar con la voz');
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      const golpe = Duration(microseconds: 60000000 ~/ 90);
+      for (final palabra in ['3', '2', '1', '¡Tiempo!']) {
+        expect(
+          find.descendant(
+            of: find.byType(Marcha),
+            matching: find.text(palabra),
+          ),
+          findsOneWidget,
+        );
+        expect(voz.verso, isNull);
+        await t.pump(golpe ~/ 2);
+        await t.pump(golpe ~/ 2);
+      }
+      expect(voz.verso, isNotNull);
+      expect(find.text('Línea 1 de 4'), findsOneWidget);
+      expect(find.text('11 s'), findsOneWidget);
+      await t.pump(golpe * 12);
+      expect(find.text('Línea 4 de 4'), findsOneWidget);
+      await t.pump(golpe * 4);
+      expect(find.text('¡Tiempo!'), findsOneWidget);
+
+      // Aunque llegue de corrido, son cuatro y cuatro.
+      voz.verso!.complete(cuarteta.replaceAll('\n', ' '));
+      voz.verso = null;
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      await t.pump();
+      expect(versos(t), hasLength(8));
+      expect(voz.cuentas, 2);
+      await t.pumpAndSettle();
+    });
+
+    testWidgets('terminar durante la cuenta no enciende el micrófono', (
+      t,
+    ) async {
+      await abrir(t);
+      await tocar(t, 'Batallar con la voz');
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.text('Terminar'));
+      await t.pump(const Duration(seconds: 5));
+      expect(voz.verso, isNull);
+      expect(find.byType(TextField), findsOneWidget);
     });
 
     testWidgets('una crisis no gasta la pasada', (t) async {
@@ -390,9 +451,17 @@ void main() {
 
       await t.tap(find.byTooltip('Batallar con la voz'));
       await t.pumpAndSettle();
-      voz.verso!.completeError(const FallaDeVoz(Falla.permiso));
+      voz.verso!.completeError(const FallaDeVoz(Falla.servicio));
+      await t.pumpAndSettle();
+      expect(find.text(Falla.servicio.mensaje), findsOneWidget);
+
+      // Sin permiso ni siquiera empieza la cuenta.
+      final cuentas = voz.cuentas;
+      voz.sinPermiso = Falla.permiso;
+      await t.tap(find.byTooltip('Batallar con la voz'));
       await t.pumpAndSettle();
       expect(find.text(Falla.permiso.mensaje), findsOneWidget);
+      expect(voz.cuentas, cuentas);
     });
 
     testWidgets('una crisis apaga la pista y no sigue la batalla', (t) async {
@@ -494,9 +563,14 @@ void main() {
       unirPartes(['soy', 'soy el', 'soy el rey', 'y gano']),
       'soy el rey\ny gano',
     );
-    expect(pausaTras('soy el rey', 1), pausaDeCierre);
-    expect(pausaTras('soy el rey', 4), pausaAMedias);
-    expect(pausaTras('uno\ndos\ntres\ncuatro', 4), pausaDeCierre);
+  });
+
+  test('quita la cuenta que se coló en el micrófono', () {
+    expect(sinCuenta('tiempo soy el rey'), 'soy el rey');
+    expect(sinCuenta('3 2 1 tiempo soy el rey'), 'soy el rey');
+    expect(sinCuenta('uno tiempo'), '');
+    expect(sinCuenta('uno de los dos cae'), 'uno de los dos cae');
+    expect(sinCuenta('tiempos difíciles'), 'tiempos difíciles');
   });
 
   test('prefiere una voz latinoamericana', () {

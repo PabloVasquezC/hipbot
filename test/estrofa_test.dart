@@ -77,4 +77,47 @@ void main() {
     expect(r.crisis, isTrue);
     expect(r.versos, hasLength(1));
   });
+
+  group('lo dictado', () {
+    const versos = [
+      'soy el rey de la calle', 'vengo a ganarte', 'cuido cada detalle',
+      'no podrás alcanzarme', //
+    ];
+
+    test('una pausa a mitad de verso no lo corta', () {
+      const conAire =
+          'soy el rey\nde la calle vengo\na ganarte\n'
+          'cuido cada detalle no podrás alcanzarme';
+      expect(partirDictado(conAire, 4), versos);
+      expect(partirDictado(versos.join(' '), 4), versos);
+      expect(partirDictado('', 4), isEmpty);
+      // Con pocas palabras igual son cuatro.
+      expect(partirDictado('yo vengo a rapear', 4), hasLength(4));
+    });
+
+    test('en libre cuenta los compases', () {
+      final corrido = versos.join(' ');
+      expect(contarVersos(corrido, 3.6), 4);
+      expect(contarVersos(versos.first, 0.7), 1);
+      // Hablar lento no inventa versos.
+      expect(contarVersos('soy el rey', 6), 1);
+      expect(contarVersos(versos.join('\n'), null), 4);
+    });
+  });
+
+  test('completa las cuatro líneas aunque nada rime', () {
+    const raras = [
+      'hoy vi un reloj',
+      'dame un sándwich',
+      'traje un álbum',
+      'soy un zigzag',
+    ];
+    for (final lineas in [raras, raras.take(1).toList()]) {
+      final r = cerebro.contestar(lineas, const [], 4);
+      expect(r.versos, hasLength(4));
+      expect(r.versos.where((v) => v.rima == null).length, lessThan(2));
+    }
+    final r = cerebro.contestar(['traje un álbum'], const [], 4);
+    expect(r.versos, hasLength(4));
+  });
 }

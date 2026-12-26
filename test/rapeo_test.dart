@@ -49,6 +49,18 @@ void main() {
     });
   });
 
+  test('la cuenta da una palabra por golpe', () {
+    final silabas = cantar(palabras(textoCuenta));
+    expect(silabas, hasLength(lugaresCuenta.length));
+    expect(
+      [
+        for (final (i, s) in silabas.indexed)
+          if (s.acento) lugaresCuenta[i],
+      ],
+      [0, 4, 8, 12],
+    );
+  });
+
   test('ajustar pone cada vocal en su segundo', () {
     // Tres pulsos en vez de vocales, a destiempo.
     final salida = Float32List(hzVoz * 2);

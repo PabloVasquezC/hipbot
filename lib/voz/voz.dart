@@ -2,7 +2,6 @@
 /// usuario. La web usa el navegador directamente y los teléfonos, plugins.
 library;
 
-import '../cerebro/estrofa.dart';
 import 'pistas.dart';
 import 'rivales.dart';
 import 'voz_nativa.dart' if (dart.library.js_interop) 'voz_web.dart';
@@ -40,8 +39,14 @@ abstract class Voz {
   Future<void> sonarPista(Pista pista);
   void pararPista();
 
-  /// Espera a que la pista empiece un compás. Si está callada, no espera.
-  Future<void> alCompas();
+  /// Pide permiso para el micrófono, si falta. Lanza [FallaDeVoz] si no se
+  /// puede. En la web hay que llamarla al tocar algo.
+  Future<void> prepararOido();
+
+  /// [rival] cuenta «tres, dos, uno, ¡tiempo!», una palabra por golpe y a tiempo
+  /// con la pista. Termina en el primer golpe, cuando la cuenta empieza, y
+  /// sigue sonando durante el compás.
+  Future<void> contar(Rival rival, Pista pista);
 
   /// [rival] rapea un verso por compás, a tiempo con la pista si está sonando,
   /// y termina al cerrar el último. [alEmpezar] avisa que ya entró.
@@ -56,13 +61,13 @@ abstract class Voz {
   /// calla, y si no hay voz termina igual.
   Future<void> decir(String texto);
 
-  /// Escucha un turno, hasta la primera pausa larga. Con [lineas], espera más
-  /// si todavía faltan. Lo que se dijo entre pausas cortas va en renglones
-  /// aparte. Devuelve null si no oyó nada y lanza [FallaDeVoz] si no pudo
-  /// escuchar.
+  /// Escucha un turno. Con [durante] lo corta el reloj, haya o no silencio; sin
+  /// él, la primera pausa larga. Lo que se dijo entre pausas cortas va en
+  /// renglones aparte. Devuelve null si no oyó nada y lanza [FallaDeVoz] si no
+  /// pudo escuchar.
   Future<String?> escuchar(
     void Function(String parcial) alOir, {
-    int lineas = 1,
+    Duration? durante,
   });
 
   /// Da el turno por terminado sin esperar la pausa.
@@ -79,17 +84,21 @@ Duration topeAlDecir(String texto) =>
 /// Si nadie habla en este tiempo, se deja de escuchar.
 const esperaSinVoz = Duration(seconds: 12);
 
-/// El silencio que cierra un turno completo.
+/// El silencio que cierra un turno sin reloj.
 const pausaDeCierre = Duration(milliseconds: 1800);
 
-/// El que lo cierra si faltan líneas: algo más de un compás para pensar.
-const pausaAMedias = Duration(milliseconds: 3500);
+/// Al cerrar el turno, cuánto se espera a que el reconocimiento entregue las
+/// últimas palabras: siempre va un poco atrás de la voz.
+const esperaFinal = Duration(milliseconds: 1200);
 
-/// Cuánto silencio esperar tras [oido] si el turno es de [lineas].
-Duration pausaTras(String oido, int lineas) =>
-    lineas == 1 || partirVersos(oido).length >= lineas
-    ? pausaDeCierre
-    : pausaAMedias;
+/// El final de la cuenta, si el micrófono alcanzó a oírla por el parlante.
+final _restoDeCuenta = RegExp(
+  r'^(?:(?:3|tres|2|dos|1|uno)\W+|321\W*)*tiempo\b\W*',
+  caseSensitive: false,
+);
+
+/// Lo que dijo el usuario, sin el «¡tiempo!» que le dio la entrada.
+String sinCuenta(String oido) => oido.replaceFirst(_restoDeCuenta, '');
 
 /// Une en renglones lo que el micrófono entregó por partes. Chrome en Android
 /// repite en cada parte lo anterior: ahí queda solo la última versión.
