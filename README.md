@@ -18,6 +18,11 @@ equipo en Signing & Capabilities y ejecuta `flutter run`.
 El APK de release se firma con la clave de depuración. Antes de publicar en Google
 Play hay que configurar una clave propia en `android/app/build.gradle.kts`.
 
+## Versión web para probar
+
+Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio.
+Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
+
 ## Cómo piensa
 
 1. `lib/cerebro/fonetica.dart` pasa cada palabra a sonidos: separa sílabas, ubica el
