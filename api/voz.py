@@ -1,7 +1,7 @@
 """La voz de los rivales: rapea cualquier verso, con cada sílaba a tiempo.
 
     GET /api/voz?voz=alex&toma={...}   el verso, ver leer()
-    GET /api/voz                       solo despierta al servicio
+    GET /api/voz                       despierta al servicio y dice cuánto demora
 
 Contesta el largo de un JSON (4 bytes), el JSON con el milisegundo en que
 empieza cada vocal, y el sonido en enteros de 16 bits a 24000 Hz.
@@ -15,6 +15,7 @@ pista. El modelo lo baja herramientas/bajar_voz.sh.
 import json
 import os
 import re
+import time
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -32,6 +33,13 @@ SEMICORCHEA = 60 / BPM / 4 * HZ / CUADRO  # En cuadros.
 
 VOCES = {"dora": "ef_dora", "alex": "em_alex", "santa": "em_santa"}
 MAX_SILABAS = 24
+# «Tu verso no convence ni al espejo»: un verso normal, para entrar en calor.
+SALUDO = (
+    ["tu", "βˈeɾ", "so", "no", "kom", "bˈen", "se", "njal", "es", "pˈe", "xo"],
+    [0, 1, 1, 2, 3, 3, 3, 4, 6, 6, 6],
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13],
+    False,
+)
 
 SIMBOLOS = {
     **{" ": 16, "A": 24, "I": 25, "O": 31, "W": 39, "Y": 41, "a": 43, "b": 44},
@@ -180,8 +188,10 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         pedido = parse_qs(urlparse(self.path).query)
         if not pedido:
-            abrir()
-            return self.contestar(204)
+            inicio = time.monotonic()
+            grabar("alex", SALUDO)
+            demora = round((time.monotonic() - inicio) * 1000)
+            return self.contestar(200, json.dumps({"ms": demora}).encode())
         try:
             nombre = pedido["voz"][0]
             if nombre not in VOCES:
