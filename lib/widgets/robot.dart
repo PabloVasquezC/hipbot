@@ -67,12 +67,12 @@ class _PintorRobot extends CustomPainter {
   final double t;
   final bool hablando;
 
-  static const _negro = Color(0xFF17150F);
-  static const _carcasa = Color(0xFF34322D);
-  static const _luz = Color(0xFF55524A);
+  static const _negro = Color(0xFF121318);
+  static const _carcasa = Color(0xFF2C2E36);
+  static const _luz = Color(0xFF50535E);
   static const _metal = Color(0xFFC9CDD0);
   static const _rojo = Color(0xFFE4321F);
-  static const _crema = Color(0xFFFFF3C9);
+  static const _blanco = Color(0xFFFFFFFF);
 
   Paint _p(Color c) => Paint()..color = c;
   RRect _caja(double x, double y, double w, double h, double r) =>
@@ -136,9 +136,9 @@ class _PintorRobot extends CustomPainter {
       ..drawCircle(c, 53, _p(_metal))
       ..drawCircle(c, 47, _p(_negro))
       ..drawCircle(c, 36 + 4 * golpe, _p(const Color(0xFF2560D8)))
-      ..drawCircle(c, 27 + 3 * golpe, _p(_crema))
+      ..drawCircle(c, 27 + 3 * golpe, _p(_blanco))
       ..drawCircle(c + const Offset(0, 3), 14, _p(_negro))
-      ..drawCircle(c + const Offset(5, -3), 5, _p(_crema));
+      ..drawCircle(c + const Offset(5, -3), 5, _p(_blanco));
     // Párpado: la mirada de quien viene a ganar.
     canvas
       ..save()

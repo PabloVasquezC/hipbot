@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Colores de la app: amarillo de parlante portátil, tinta y rojo de grabar.
+/// Colores de la app: amarillo de parlante portátil de día y azul
+/// cobalto, el de los ojos del bot, de noche.
 class Colores extends ThemeExtension<Colores> {
   const Colores({
     required this.fondo,
@@ -34,10 +35,10 @@ class Colores extends ThemeExtension<Colores> {
     versoRima: Color(0xFFFFCB14),
   );
   static const noche = Colores(
-    fondo: Color(0xFF2B2205),
-    tinta: Color(0xFFFFF3C9),
-    tarjeta: Color(0xFF43370F),
-    rima: Color(0xFFFF9080),
+    fondo: Color(0xFF14297F),
+    tinta: Color(0xFFFFFFFF),
+    tarjeta: Color(0xFF2341B0),
+    rima: Color(0xFFFFCB14),
     verso: Color(0xFFFFCB14),
     versoTexto: Color(0xFF17150F),
     versoRima: Color(0xFFB01A0B),
@@ -60,7 +61,7 @@ ThemeData crearTema(Brightness brillo) {
     fontFamily: 'Rubik',
     scaffoldBackgroundColor: c.fondo,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFFFFCB14),
+      seedColor: const Color(0xFF2560D8),
       brightness: brillo,
       primary: c.tinta,
       onPrimary: c.fondo,
