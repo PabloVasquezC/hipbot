@@ -321,12 +321,19 @@ int vocalesEnComun(String lineaA, String lineaB) {
 
 /// Sílabas métricas: une vocales entre palabras y ajusta por el acento final.
 int metrica(String linea) {
-  final sonidos = palabras(linea).map(analizar).toList();
+  final ps = palabras(linea);
+  final sonidos = ps.map(analizar).toList();
   if (sonidos.isEmpty) return 0;
   var total = 0;
   for (var i = 0; i < sonidos.length; i++) {
     total += sonidos[i].silabas.length;
     if (i == 0) continue;
+    // «Soy el» se dice «so-yel» y «la huella», «la-güella»: esa vocal hace de
+    // consonante y no se une a la otra palabra.
+    if ((ps[i - 1].length > 1 && ps[i - 1].endsWith('y')) ||
+        RegExp('^h[iu][eé]').hasMatch(ps[i])) {
+      continue;
+    }
     final previa = sonidos[i - 1].silabas.last, esta = sonidos[i].silabas.first;
     if (previa.isNotEmpty &&
         previa.last.vocal &&

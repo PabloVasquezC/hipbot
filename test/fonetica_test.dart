@@ -94,4 +94,10 @@ void main() {
     };
     casos.forEach((p, cola) => expect(p.substring(inicioDeRima(p)), cola));
   });
+
+  test('la y final y «hue» no hacen sinalefa', () {
+    expect(metrica('soy el rey de la calle'), 7);
+    expect(metrica('dejo la huella'), 5);
+    expect(metrica('sal y arena'), 4);
+  });
 }

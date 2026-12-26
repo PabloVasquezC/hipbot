@@ -1,0 +1,359 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../aprende/lecciones.dart';
+import '../cerebro/cerebro.dart';
+import '../cerebro/taller.dart';
+import '../perfil/perfil.dart';
+import '../tema.dart';
+import '../widgets/pagina.dart';
+
+class PantallaLeccion extends StatefulWidget {
+  const PantallaLeccion({
+    super.key,
+    required this.leccion,
+    required this.cerebro,
+    required this.perfil,
+  });
+
+  final Leccion leccion;
+  final Cerebro cerebro;
+  final Perfil perfil;
+
+  @override
+  State<PantallaLeccion> createState() => _PantallaLeccionState();
+}
+
+class _PantallaLeccionState extends State<PantallaLeccion> {
+  final _acertadas = <Pregunta>{};
+
+  void _acertar(Pregunta pregunta) {
+    setState(() => _acertadas.add(pregunta));
+    if (_acertadas.length == widget.leccion.preguntas.length) {
+      widget.perfil.completarLeccion(widget.leccion.id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    final l = widget.leccion;
+    final cuerpo = TextStyle(fontSize: 16, height: 1.45, color: c.tinta);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: c.fondo,
+        foregroundColor: c.tinta,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          onPressed: () => Navigator.of(context).pop(),
+          tooltip: 'Volver a las lecciones',
+          icon: const Icon(Icons.arrow_back),
+        ),
+      ),
+      body: Pagina(
+        hijos: [
+          Semantics(
+            header: true,
+            child: Text(l.titulo, style: titular(c.tinta, 28)),
+          ),
+          const SizedBox(height: 12),
+          Text(l.explicacion, style: cuerpo),
+          const Subtitulo('Ejemplos'),
+          for (final e in l.ejemplos)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _EjemploVista(e),
+            ),
+          const Subtitulo('En la batalla'),
+          Text(l.consejo, style: cuerpo),
+          if (l.taller case final taller?) ...[
+            const Subtitulo('Prueba tú'),
+            _TallerVista(taller, cerebro: widget.cerebro),
+          ],
+          const Subtitulo('¿Lo tienes?'),
+          for (final p in l.preguntas)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _PreguntaVista(p, onAcierto: () => _acertar(p)),
+            ),
+          if (_acertadas.length == l.preguntas.length)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Lección aprobada', style: titular(c.tinta, 22)),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: botonLleno(c),
+                      child: const Text('Volver a las lecciones'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EjemploVista extends StatelessWidget {
+  const _EjemploVista(this.ejemplo);
+
+  final Ejemplo ejemplo;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    // Los trozos impares estaban entre asteriscos.
+    final trozos = ejemplo.texto.split('*');
+    return Tarjeta(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(
+              style: titular(c.tinta, 18).copyWith(height: 1.35),
+              children: [
+                for (final (i, trozo) in trozos.indexed)
+                  TextSpan(
+                    text: trozo,
+                    style: i.isOdd
+                        ? TextStyle(
+                            color: c.rima,
+                            decoration: TextDecoration.underline,
+                            decorationColor: c.rima,
+                            decorationThickness: 2,
+                          )
+                        : null,
+                  ),
+              ],
+            ),
+            semanticsLabel: trozos.join(),
+          ),
+          if (ejemplo.origen case final origen?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                origen,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontStyle: FontStyle.italic,
+                  color: c.tinta,
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            ejemplo.nota,
+            style: TextStyle(fontSize: 15, height: 1.4, color: c.tinta),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TallerVista extends StatefulWidget {
+  const _TallerVista(this.taller, {required this.cerebro});
+
+  final Taller taller;
+  final Cerebro cerebro;
+
+  @override
+  State<_TallerVista> createState() => _TallerVistaState();
+}
+
+class _TallerVistaState extends State<_TallerVista> {
+  late final _campos = [
+    for (final _ in widget.taller.campos) TextEditingController(),
+  ];
+  Revision? _revision;
+
+  @override
+  void dispose() {
+    for (final campo in _campos) {
+      campo.dispose();
+    }
+    super.dispose();
+  }
+
+  void _revisar() => setState(
+    () => _revision = widget.taller.revisar([
+      for (final campo in _campos) campo.text,
+    ], widget.cerebro.tildar),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    final campos = widget.taller.campos;
+    return Tarjeta(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.taller.consigna,
+            style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
+          ),
+          for (final (i, campo) in campos.indexed)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: TextField(
+                controller: _campos[i],
+                maxLength: 80,
+                textInputAction: i + 1 < campos.length
+                    ? TextInputAction.next
+                    : TextInputAction.done,
+                onChanged: (_) {
+                  if (_revision != null) setState(() => _revision = null);
+                },
+                onSubmitted: i + 1 < campos.length ? null : (_) => _revisar(),
+                style: TextStyle(fontSize: 17, color: c.tinta),
+                cursorColor: c.rima,
+                decoration: decorarCampo(
+                  c,
+                  etiqueta: campo.etiqueta,
+                  ejemplo: 'Ej.: ${campo.ejemplo}',
+                ),
+              ),
+            ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: _revisar,
+            style: botonLleno(c),
+            child: const Text('Revisar'),
+          ),
+          if (_revision case final r?)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _Veredicto(bien: r.logrado, texto: r.mensaje),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreguntaVista extends StatefulWidget {
+  const _PreguntaVista(this.pregunta, {required this.onAcierto});
+
+  final Pregunta pregunta;
+  final VoidCallback onAcierto;
+
+  @override
+  State<_PreguntaVista> createState() => _PreguntaVistaState();
+}
+
+class _PreguntaVistaState extends State<_PreguntaVista> {
+  int? _elegida;
+
+  void _elegir(int i) {
+    setState(() => _elegida = i);
+    if (i == widget.pregunta.correcta) widget.onAcierto();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    final p = widget.pregunta;
+    final acerto = _elegida == p.correcta;
+    return Tarjeta(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            p.texto,
+            style: TextStyle(
+              fontSize: 17,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+              color: c.tinta,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final (i, opcion) in p.opciones.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(
+                selected: _elegida == i,
+                child: OutlinedButton(
+                  // Una vez resuelta ya no cambia.
+                  onPressed: acerto ? null : () => _elegir(i),
+                  style: OutlinedButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    backgroundColor: _elegida == i ? c.tinta : null,
+                    disabledBackgroundColor: _elegida == i ? c.tinta : null,
+                    foregroundColor: _elegida == i ? c.tarjeta : c.tinta,
+                    disabledForegroundColor: _elegida == i
+                        ? c.tarjeta
+                        : c.tinta,
+                    side: BorderSide(color: c.tinta.withValues(alpha: 0.6)),
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    opcion,
+                    style: const TextStyle(
+                      fontFamily: 'Rubik',
+                      fontSize: 16,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (_elegida != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _Veredicto(
+                bien: acerto,
+                texto: acerto ? p.porque : 'Esa no es. Prueba con otra.',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Veredicto extends StatelessWidget {
+  const _Veredicto({required this.bien, required this.texto});
+
+  final bool bien;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            bien ? Icons.check_circle : Icons.cancel_outlined,
+            color: bien ? c.tinta : c.rima,
+            semanticLabel: bien ? 'Bien' : 'Todavía no',
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              texto,
+              style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

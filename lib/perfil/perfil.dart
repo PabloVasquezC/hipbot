@@ -1,0 +1,169 @@
+/// Lo que la app recuerda del usuario. Se guarda solo en su dispositivo.
+library;
+
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../cerebro/fonetica.dart';
+
+/// Una rima que el usuario quiso conservar, suya o del bot.
+@immutable
+class RimaGuardada {
+  const RimaGuardada(this.texto, {required this.delBot});
+
+  final String texto;
+  final bool delBot;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RimaGuardada && other.texto == texto && other.delBot == delBot;
+
+  @override
+  int get hashCode => Object.hash(texto, delBot);
+}
+
+class Perfil extends ChangeNotifier {
+  /// [datos] es lo que recibió [guardar] la última vez.
+  Perfil({String? datos, this.guardar}) {
+    if (datos == null) return;
+    try {
+      _leer(jsonDecode(datos) as Map<String, dynamic>);
+    } catch (e) {
+      debugPrint('El perfil guardado no se pudo leer: $e');
+      _vaciar();
+    }
+  }
+
+  static const _clave = 'perfil';
+
+  /// Abre el perfil del dispositivo. Si el navegador no deja guardar, la app
+  /// funciona igual y el perfil dura hasta que se cierra.
+  static Future<Perfil> abrir() async {
+    try {
+      final caja = await SharedPreferences.getInstance();
+      return Perfil(
+        datos: caja.getString(_clave),
+        guardar: (datos) => caja.setString(_clave, datos),
+      );
+    } catch (e) {
+      debugPrint('No se puede guardar en este dispositivo: $e');
+      return Perfil();
+    }
+  }
+
+  final Future<void> Function(String datos)? guardar;
+
+  String _nombre = '';
+  int _batallas = 0;
+  int _versos = 0;
+  final _acentos = <Acentuacion, int>{};
+  final _lecciones = <String>{};
+  final _rimas = <RimaGuardada>[];
+
+  /// Nombre de MC, o vacío si todavía no eligió uno.
+  String get nombre => _nombre;
+  int get batallas => _batallas;
+  int get versos => _versos;
+
+  /// Cuántos versos cerró con cada tipo de palabra.
+  int acentos(Acentuacion a) => _acentos[a] ?? 0;
+
+  bool aprendio(String leccion) => _lecciones.contains(leccion);
+
+  /// Las rimas guardadas, de la más nueva a la más antigua.
+  List<RimaGuardada> get rimas => List.unmodifiable(_rimas.reversed);
+  bool tiene(RimaGuardada rima) => _rimas.contains(rima);
+
+  bool get vacio =>
+      _nombre.isEmpty && _versos == 0 && _lecciones.isEmpty && _rimas.isEmpty;
+
+  set nombre(String valor) {
+    _nombre = valor.trim();
+    _cambio();
+  }
+
+  /// Anota un verso. [cierre] es su última palabra, si se pudo rimar.
+  void anotarVerso({required bool primero, String? cierre}) {
+    if (primero) _batallas++;
+    _versos++;
+    if (cierre != null) {
+      final acento = analizar(cierre).acentuacion;
+      _acentos[acento] = acentos(acento) + 1;
+    }
+    _cambio();
+  }
+
+  void completarLeccion(String id) {
+    if (_lecciones.add(id)) _cambio();
+  }
+
+  void guardarRima(RimaGuardada rima) {
+    if (tiene(rima)) return;
+    _rimas.add(rima);
+    _cambio();
+  }
+
+  /// Quita una rima y devuelve cómo deshacerlo.
+  VoidCallback quitarRima(RimaGuardada rima) {
+    final lugar = _rimas.indexOf(rima);
+    if (lugar < 0) return () {};
+    _rimas.removeAt(lugar);
+    _cambio();
+    return () {
+      if (tiene(rima)) return;
+      _rimas.insert(lugar.clamp(0, _rimas.length), rima);
+      _cambio();
+    };
+  }
+
+  void borrarTodo() {
+    _vaciar();
+    _cambio();
+  }
+
+  void _vaciar() {
+    _nombre = '';
+    _batallas = _versos = 0;
+    _acentos.clear();
+    _lecciones.clear();
+    _rimas.clear();
+  }
+
+  void _leer(Map<String, dynamic> d) {
+    _nombre = d['nombre'] as String;
+    _batallas = d['batallas'] as int;
+    _versos = d['versos'] as int;
+    (d['acentos'] as Map<String, dynamic>).forEach(
+      (k, v) => _acentos[Acentuacion.values.byName(k)] = v as int,
+    );
+    _lecciones.addAll((d['lecciones'] as List).cast<String>());
+    for (final r in d['rimas'] as List) {
+      _rimas.add(
+        RimaGuardada(r['texto'] as String, delBot: r['delBot'] as bool),
+      );
+    }
+  }
+
+  void _cambio() {
+    notifyListeners();
+    guardar
+        ?.call(
+          jsonEncode({
+            'nombre': _nombre,
+            'batallas': _batallas,
+            'versos': _versos,
+            'acentos': {
+              for (final MapEntry(:key, :value) in _acentos.entries)
+                key.name: value,
+            },
+            'lecciones': _lecciones.toList(),
+            'rimas': [
+              for (final r in _rimas) {'texto': r.texto, 'delBot': r.delBot},
+            ],
+          }),
+        )
+        .catchError((Object e) => debugPrint('No se guardó el perfil: $e'));
+  }
+}

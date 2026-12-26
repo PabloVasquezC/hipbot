@@ -133,9 +133,12 @@ class Cerebro {
   final Map<String, String> _tildes = {};
   final Set<String> _temas = {};
 
+  /// Repone la tilde de una palabra, por diccionario o por su terminación.
+  String tildar(String palabra) => _tildes[palabra] ?? ponerTilde(palabra);
+
   /// Entiende la línea, o devuelve null si no trae palabras.
   Lectura? leer(String texto) {
-    final ps = [for (final p in palabras(texto)) _tildes[p] ?? ponerTilde(p)];
+    final ps = palabras(texto).map(tildar).toList();
     if (ps.isEmpty) return null;
     // «Te gané xd» rima con «gané»: lo que no tiene vocales no se pronuncia.
     final ultima = ps.lastWhere(
