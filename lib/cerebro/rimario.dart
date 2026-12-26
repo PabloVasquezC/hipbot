@@ -155,6 +155,10 @@ class _Verso {
   final silabas = <_Silaba>[];
   final sonidos = <({String sonido, int silaba, bool vocal})>[];
 
+  /// Si de una sílaba a otra solo hay palabras completas.
+  bool enteras(int a, int b) =>
+      silabas[a].palabra.primera == a && silabas[b].palabra.ultima == b;
+
   /// El texto que va de una sílaba a otra, inclusive.
   String entre(int a, int b) =>
       texto.substring(silabas[a].inicio, silabas[b].fin);
@@ -337,6 +341,11 @@ class _Busqueda {
           if (distintas < _minimoVocales || golpes == 0) return;
           for (var k = 0; k < largo; k++) {
             _unir(x[i + k], y[j + k]);
+          }
+          // Un trozo cortado a mitad de palabra se pinta, pero no se entiende
+          // en una lista.
+          if (!v.enteras(i, i + largo - 1) || !w.enteras(j, j + largo - 1)) {
+            return;
           }
           _multisilabicas.add((
             una: v.entre(i, i + largo - 1),
