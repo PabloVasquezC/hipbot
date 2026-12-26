@@ -130,3 +130,36 @@ class Barra extends StatelessWidget {
     );
   }
 }
+
+/// Si algo estuvo bien o no, y por qué.
+class Veredicto extends StatelessWidget {
+  const Veredicto({super.key, required this.bien, required this.texto});
+
+  final bool bien;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            bien ? Icons.check_circle : Icons.cancel_outlined,
+            color: bien ? c.tinta : c.rima,
+            semanticLabel: bien ? 'Bien' : 'Todavía no',
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              texto,
+              style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

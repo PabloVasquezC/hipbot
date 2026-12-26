@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
@@ -7,8 +9,10 @@ import '../tema.dart';
 import '../voz/voz.dart';
 import 'aprende.dart';
 import 'batalla.dart';
+import 'etapas.dart';
 import 'leccion.dart';
 import 'mi_perfil.dart';
+import 'partida.dart';
 
 /// Los módulos de la app y la barra para moverse entre ellos.
 class Inicio extends StatefulWidget {
@@ -35,15 +39,36 @@ class _InicioState extends State<Inicio> {
     setState(() => _modulo = modulo);
   }
 
-  void _abrirLeccion(Leccion leccion) {
+  void _abrirLeccion(Leccion leccion, {String? volver}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PantallaLeccion(
           leccion: leccion,
           cerebro: widget.cerebro,
           perfil: widget.perfil,
+          volver: volver ?? 'Volver a las lecciones',
         ),
       ),
+    );
+  }
+
+  void _abrirEtapa(int lugar, {bool reemplazar = false}) {
+    final ruta = MaterialPageRoute<void>(
+      builder: (_) => Partida(
+        lugar: lugar,
+        cerebro: widget.cerebro,
+        perfil: widget.perfil,
+        voz: widget.voz,
+        onLeccion: (id) => _abrirLeccion(
+          lecciones.firstWhere((l) => l.id == id),
+          volver: 'Volver a la etapa',
+        ),
+        onSiguiente: () => _abrirEtapa(lugar + 1, reemplazar: true),
+      ),
+    );
+    final navegador = Navigator.of(context);
+    unawaited(
+      reemplazar ? navegador.pushReplacement(ruta) : navegador.push(ruta),
     );
   }
 
@@ -61,10 +86,11 @@ class _InicioState extends State<Inicio> {
             voz: widget.voz,
             activa: _modulo == 0,
           ),
+          ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
           Aprende(perfil: widget.perfil, onAbrir: _abrirLeccion),
           MiPerfil(
             perfil: widget.perfil,
-            onAprender: () => _ir(1),
+            onAprender: () => _ir(2),
             onBatalla: () => _ir(0),
           ),
         ],
@@ -87,6 +113,7 @@ class _InicioState extends State<Inicio> {
         destinations: [
           for (final (icono, nombre) in const [
             (Icons.mic, 'Batalla'),
+            (Icons.emoji_events, 'Etapas'),
             (Icons.menu_book, 'Aprende'),
             (Icons.person, 'Mi perfil'),
           ])

@@ -15,11 +15,15 @@ class PantallaLeccion extends StatefulWidget {
     required this.leccion,
     required this.cerebro,
     required this.perfil,
+    this.volver = 'Volver a las lecciones',
   });
 
   final Leccion leccion;
   final Cerebro cerebro;
   final Perfil perfil;
+
+  /// El texto del botón de salida, según desde dónde se abrió.
+  final String volver;
 
   @override
   State<PantallaLeccion> createState() => _PantallaLeccionState();
@@ -47,7 +51,7 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
-          tooltip: 'Volver a las lecciones',
+          tooltip: widget.volver,
           icon: const Icon(Icons.arrow_back),
         ),
       ),
@@ -90,7 +94,7 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
                     FilledButton(
                       onPressed: () => Navigator.of(context).pop(),
                       style: botonLleno(c),
-                      child: const Text('Volver a las lecciones'),
+                      child: Text(widget.volver),
                     ),
                   ],
                 ),
@@ -263,7 +267,7 @@ class _TallerVistaState extends State<_TallerVista> {
               ),
             Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: _Veredicto(bien: r.logrado, texto: r.mensaje),
+              child: Veredicto(bien: r.logrado, texto: r.mensaje),
             ),
           ],
         ],
@@ -349,43 +353,11 @@ class _PreguntaVistaState extends State<_PreguntaVista> {
           if (_elegida != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: _Veredicto(
+              child: Veredicto(
                 bien: acerto,
                 texto: acerto ? p.porque : 'Esa no es. Prueba con otra.',
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Veredicto extends StatelessWidget {
-  const _Veredicto({required this.bien, required this.texto});
-
-  final bool bien;
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Colores.de(context);
-    return Semantics(
-      liveRegion: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            bien ? Icons.check_circle : Icons.cancel_outlined,
-            color: bien ? c.tinta : c.rima,
-            semanticLabel: bien ? 'Bien' : 'Todavía no',
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              texto,
-              style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
-            ),
-          ),
         ],
       ),
     );

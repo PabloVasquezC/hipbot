@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/fonetica.dart';
+import '../etapas/etapas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../widgets/pagina.dart';
@@ -55,8 +56,8 @@ class _MiPerfilState extends State<MiPerfil> {
         backgroundColor: c.tarjeta,
         title: const Text('¿Borrar tu perfil?'),
         content: const Text(
-          'Se borran tu nombre, tus números, tus lecciones y tus rimas '
-          'guardadas. No se puede deshacer.',
+          'Se borran tu nombre, tus números, tus etapas, tus lecciones y '
+          'tus rimas guardadas. No se puede deshacer.',
         ),
         actions: [
           TextButton(
@@ -153,6 +154,7 @@ class _MiPerfilState extends State<MiPerfil> {
 
   Widget _progreso(Colores c) {
     final hechas = lecciones.where((l) => _perfil.aprendio(l.id)).length;
+    final superadas = etapas.where((e) => _perfil.estrellas(e.id) > 0).length;
     final cierres = Acentuacion.values.map(_perfil.acentos);
     final total = cierres.reduce((a, b) => a + b);
     final texto = TextStyle(fontSize: 16, height: 1.4, color: c.tinta);
@@ -160,6 +162,8 @@ class _MiPerfilState extends State<MiPerfil> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _Dato('Rango', rangoPor(superadas)),
+          _Dato('Etapas superadas', '$superadas de ${etapas.length}'),
           _Dato('Batallas jugadas', '${_perfil.batallas}'),
           _Dato('Versos tirados', '${_perfil.versos}'),
           _Dato('Lecciones aprobadas', '$hechas de ${lecciones.length}'),
