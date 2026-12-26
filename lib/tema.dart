@@ -1,44 +1,33 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Colores de la app: amarillo de parlante portátil de día y azul
-/// cobalto, el de los ojos del bot, de noche.
+/// Colores de la app: un escenario oscuro y un [acento] que lo ilumina. El
+/// acento es el del rival en la batalla y uno propio en cada módulo.
 class Colores extends ThemeExtension<Colores> {
-  const Colores({
-    required this.fondo,
-    required this.tinta,
-    required this.tarjeta,
-    required this.rima,
-    required this.verso,
-    required this.versoTexto,
-  });
+  const Colores({required this.acento});
 
-  final Color fondo;
-  final Color tinta;
+  final Color acento;
+
+  /// Letra legible sobre el [acento].
+  Color get sobreAcento => tintaSobre(acento);
+
+  Color get fondo => const Color(0xFF0E0D12);
+  Color get tinta => const Color(0xFFFFFFFF);
 
   /// Respuesta del bot y campo de texto.
-  final Color tarjeta;
-  final Color rima;
+  Color get tarjeta => const Color(0xFF1C1B24);
+  Color get borde => const Color(0xFF3A3846);
+
+  /// Avisos y cursor.
+  Color get rima => const Color(0xFFFFCB14);
 
   /// Línea del usuario.
-  final Color verso;
-  final Color versoTexto;
+  Color get verso => const Color(0xFF262430);
+  Color get versoTexto => const Color(0xFFFFFFFF);
 
-  static const dia = Colores(
-    fondo: Color(0xFFFFCB14),
-    tinta: Color(0xFF17150F),
-    tarjeta: Color(0xFFFFFFFF),
-    rima: Color(0xFFD42513),
-    verso: Color(0xFF17150F),
-    versoTexto: Color(0xFFFFFFFF),
-  );
-  static const noche = Colores(
-    fondo: Color(0xFF14297F),
-    tinta: Color(0xFFFFFFFF),
-    tarjeta: Color(0xFF2341B0),
-    rima: Color(0xFFFFCB14),
-    verso: Color(0xFFFFCB14),
-    versoTexto: Color(0xFF17150F),
-  );
+  /// El acento de cada módulo. El de la batalla es el del rival.
+  static const etapas = Color(0xFFFF7A3D);
+  static const aprende = Color(0xFF2CD3A7);
+  static const perfil = Color(0xFFFF6FA3);
 
   /// Fondos para las sílabas que riman, siempre con letra [tintaPar]. Son los
   /// mismos en todas partes para que cada par se reconozca de una línea a otra.
@@ -52,30 +41,52 @@ class Colores extends ThemeExtension<Colores> {
   ];
   static const tintaPar = Color(0xFF17150F);
 
+  /// Negro o blanco, el que más contraste con [color].
+  static Color tintaSobre(Color color) =>
+      color.computeLuminance() > 0.179 ? tintaPar : const Color(0xFFFFFFFF);
+
   static Colores de(BuildContext context) =>
       Theme.of(context).extension<Colores>()!;
 
   @override
-  Colores copyWith() => this;
+  Colores copyWith({Color? acento}) => Colores(acento: acento ?? this.acento);
 
   @override
-  Colores lerp(Colores? otro, double t) => t < 0.5 ? this : otro ?? this;
+  Colores lerp(Colores? otro, double t) =>
+      Colores(acento: Color.lerp(acento, otro?.acento, t)!);
 }
 
-ThemeData crearTema(Brightness brillo) {
-  final c = brillo == Brightness.light ? Colores.dia : Colores.noche;
+ThemeData crearTema(Color acento) {
+  final c = Colores(acento: acento);
   return ThemeData(
-    brightness: brillo,
+    brightness: Brightness.dark,
     fontFamily: 'Rubik',
     scaffoldBackgroundColor: c.fondo,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2560D8),
-      brightness: brillo,
+      seedColor: acento,
+      brightness: Brightness.dark,
       primary: c.tinta,
       onPrimary: c.fondo,
       surface: c.fondo,
       onSurface: c.tinta,
     ),
     extensions: [c],
+  );
+}
+
+/// Tiñe lo que contiene con [color], pasando de un acento a otro sin saltos.
+class ConAcento extends StatelessWidget {
+  const ConAcento(this.color, {super.key, required this.child});
+
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedTheme(
+    data: crearTema(color),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 350),
+    child: child,
   );
 }

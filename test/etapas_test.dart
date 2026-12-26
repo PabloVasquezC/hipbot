@@ -171,7 +171,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(
         MaterialApp(
-          theme: crearTema(Brightness.dark),
+          theme: crearTema(Colores.etapas),
           home: Partida(
             lugar: lugarDe(id),
             cerebro: cerebro,
