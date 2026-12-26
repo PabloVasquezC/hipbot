@@ -6,20 +6,25 @@ import 'package:material_ui/material_ui.dart';
 import '../cerebro/cerebro.dart';
 import '../cerebro/estrofa.dart';
 import '../cerebro/pares.dart';
+import '../cerebro/temas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
 import '../voz/rivales.dart';
 import '../voz/voz.dart';
+import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/robot.dart';
 import '../widgets/verso.dart';
 
 /// Un turno: lo que tiró el usuario y lo que contestó el bot.
 class Turno {
-  Turno(this.lineas);
+  Turno(this.lineas, this.consigna);
 
   final List<String> lineas;
+
+  /// De qué había que rapear.
+  final Consigna consigna;
   Contestacion? respuesta;
 
   /// Ya cuenta como pasada. Una crisis no cuenta.
@@ -73,6 +78,10 @@ class _BatallaState extends State<Batalla> {
 
   /// Cuántas veces tira cada uno. En el formato libre no hay final.
   var _pasadas = 2;
+
+  /// El concepto de la batalla, o los objetos del próximo turno.
+  var _consigna = Consigna.ninguna;
+  final _azar = Random();
   Timer? _reloj;
   var _hablando = false;
 
@@ -163,10 +172,18 @@ class _BatallaState extends State<Batalla> {
     _foco.requestFocus();
     setState(() {
       _aviso = null;
-      _turnos.add(Turno(lineas));
+      _turnos.add(Turno(lineas, _consigna));
     });
     _contestar(_turnos.last, nuevo: true);
   }
+
+  /// Sortea otro concepto u otros objetos, los que pida el [modo].
+  void _sortear([Modo? modo]) => _consigna = Consigna.al(
+    _azar,
+    modo ?? _consigna.modo,
+    lineas: _formato.lineas,
+    anterior: _consigna,
+  );
 
   static String _contar(String verbo, int n) =>
       n == 1 ? '$verbo 1' : '${verbo}n $n';
@@ -277,7 +294,7 @@ class _BatallaState extends State<Batalla> {
     }
     setState(() {
       _fase = Fase.respondiendo;
-      _turnos.add(Turno(lineas));
+      _turnos.add(Turno(lineas, _consigna));
     });
     _contestar(_turnos.last, nuevo: true);
   }
@@ -319,6 +336,7 @@ class _BatallaState extends State<Batalla> {
         turno.lineas,
         _dicho,
         _formato.lineas,
+        turno.consigna,
       );
       _dicho.addAll(respuesta.versos);
       // Pedir otra rima no cuenta como otro verso, y una crisis no se anota.
@@ -333,6 +351,8 @@ class _BatallaState extends State<Batalla> {
       }
       setState(() {
         turno.respuesta = respuesta;
+        // Los objetos cambian en cada turno; el concepto dura toda la batalla.
+        if (nuevo && turno.jugado && _consigna.modo == Modo.objetos) _sortear();
         _hablando = _fase == Fase.texto && !respuesta.crisis;
       });
       _alFinal();
@@ -362,9 +382,10 @@ class _BatallaState extends State<Batalla> {
     _silencio();
     _reloj?.cancel();
     final anteriores = _turnos.where((t) => t.respuesta != null).toList();
-    final (formato, pasadas) = (_formato, _pasadas);
+    final (formato, pasadas, consigna) = (_formato, _pasadas, _consigna);
     setState(() {
       _turnos = [];
+      _sortear();
       _hablando = false;
     });
     ScaffoldMessenger.of(context)
@@ -382,6 +403,7 @@ class _BatallaState extends State<Batalla> {
                 _turnos = anteriores;
                 _formato = formato;
                 _pasadas = pasadas;
+                _consigna = consigna;
               });
             },
           ),
@@ -413,6 +435,20 @@ class _BatallaState extends State<Batalla> {
                 child: _centrado(
                   Column(
                     children: [
+                      if (_consigna.modo != Modo.ninguno &&
+                          !_terminada &&
+                          (_turnos.isNotEmpty || _fase != Fase.texto))
+                        ListenableBuilder(
+                          listenable: _campo,
+                          builder: (_, _) => TiraDeConsigna(
+                            _consigna,
+                            dicho: switch (_fase) {
+                              Fase.texto => _campo.text,
+                              Fase.escuchando => _oido,
+                              _ => '',
+                            },
+                          ),
+                        ),
                       Expanded(
                         child: _turnos.isEmpty ? _inicio(c) : _versos(c),
                       ),
@@ -683,7 +719,11 @@ class _BatallaState extends State<Batalla> {
           titulo: 'Formato',
           opciones: {for (final f in Formato.values) f: f.nombre},
           elegida: _formato,
-          alElegir: (f) => _formato = f,
+          alElegir: (f) {
+            _formato = f;
+            // La cantidad de objetos depende de las líneas.
+            if (_consigna.modo == Modo.objetos) _sortear();
+          },
         ),
         if (_formato != Formato.libre)
           _opciones(
@@ -694,6 +734,21 @@ class _BatallaState extends State<Batalla> {
             },
             elegida: _pasadas,
             alElegir: (n) => _pasadas = n,
+          ),
+        _opciones(
+          c,
+          titulo: 'Modo',
+          opciones: {for (final m in Modo.values) m: m.nombre},
+          elegida: _consigna.modo,
+          alElegir: _sortear,
+        ),
+        if (_consigna.modo != Modo.ninguno)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: TarjetaDeConsigna(
+              _consigna,
+              alCambiar: () => setState(_sortear),
+            ),
           ),
         _titulo(c, 'Pista'),
         _pistas(c),
@@ -716,7 +771,7 @@ class _BatallaState extends State<Batalla> {
             'Hipbot en Chrome o Safari para hablar.',
             style: TextStyle(fontSize: 16, color: c.tinta),
           ),
-        if (_formato == Formato.libre) ...[
+        if (_formato == Formato.libre && _consigna.modo == Modo.ninguno) ...[
           const SizedBox(height: 20),
           Text(
             'O empieza con una de estas:',

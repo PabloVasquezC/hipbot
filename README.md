@@ -13,6 +13,8 @@ a su propio servicio (Google o Apple) y necesitar internet.
   Con el micrófono la batalla es hablada: ver «Voz y pistas».
   El bot contesta con las mismas líneas que tira el usuario. En los formatos 4x4 y 8x8
   son 4 u 8 por turno, y la batalla termina al completar las pasadas elegidas.
+  En el modo Concepto los dos rapean sobre un tema, y en Objetos meten en sus versos los
+  que salen en cada turno (`lib/cerebro/temas.dart`).
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
@@ -69,7 +71,11 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 3. `lib/cerebro/recursos.dart` contiene los recursos literarios. Cada uno propone
    respuestas con un puntaje. Hoy existen `Rima` y `RimaEsdrujula`; antítesis, calambur y anagrama se
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.
-4. `lib/cerebro/versos.dart` es el repertorio: remates y moldes. Agregar
+4. `lib/cerebro/temas.dart` trae los conceptos y objetos. Si la batalla pide uno, se suma
+   `RimaConMotivo`: usa versos y palabras del tema, o una apertura que lo nombra («en
+   alta mar…») con un final que rima. Respetar el `Cierre` sigue mandando. Un objeto
+   nuevo necesita también su dibujo en `lib/widgets/consigna.dart`.
+5. `lib/cerebro/versos.dart` es el repertorio: remates y moldes. Agregar
    una línea basta para que el bot la use.
 
 ## Voz y pistas

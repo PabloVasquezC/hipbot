@@ -9,6 +9,7 @@ import 'fonetica.dart';
 import 'pares.dart';
 import 'rimario.dart';
 import 'recursos.dart';
+import 'temas.dart';
 import 'versos.dart';
 
 /// «Me quiero morir de la risa» es un modismo y no cuenta.
@@ -36,6 +37,8 @@ class Respuesta {
   const Respuesta({
     required this.texto,
     this.molde,
+    this.apertura,
+    this.motivo,
     this.palabraFinal,
     this.palabraUsuario,
     this.rima,
@@ -47,6 +50,12 @@ class Respuesta {
 
   /// La frase con hueco de la que salió [texto], si no es un remate.
   final String? molde;
+
+  /// El comienzo de [texto] que nombra el motivo, si se armó con uno.
+  final String? apertura;
+
+  /// De qué habla, si la batalla lo pide y el bot encontró cómo decirlo.
+  final Motivo? motivo;
   final String? palabraFinal;
   final String? palabraUsuario;
   final TipoRima? rima;
@@ -83,16 +92,13 @@ class Cerebro {
       _tildes[sinMarcas(p)] = p;
     }
     for (final texto in remates) {
-      final ultima = palabras(texto).last;
-      _saber.remates.add((
-        texto: texto,
-        palabraFinal: ultima,
-        sonido: analizar(ultima),
-        cierre: Cierre.de(texto),
-      ));
+      _saber.remates.add(_remate(texto));
     }
     for (final molde in moldes.map(Molde.new)) {
       (_saber.moldes[molde.clase] ??= []).add(molde);
+    }
+    for (final cola in colas.map(Molde.new)) {
+      (_saber.colas[cola.clase] ??= []).add(cola);
     }
     (datos['clases'] as Map<String, dynamic>).forEach((clase, lista) {
       final todas = (lista as String).split(' ');
@@ -124,6 +130,28 @@ class Cerebro {
   final Saber _saber = Saber();
   final Map<String, String> _tildes = {};
 
+  final Map<Motivo, SaberDeMotivo> _motivos = {};
+
+  static Remate _remate(String texto) {
+    final ultima = palabras(texto).last;
+    return (
+      texto: texto,
+      palabraFinal: ultima,
+      sonido: analizar(ultima),
+      cierre: Cierre.de(texto),
+    );
+  }
+
+  SaberDeMotivo _saberDe(Motivo motivo) => _motivos[motivo] ??= SaberDeMotivo(
+    motivo,
+    [for (final r in motivo.remates) _remate(r)],
+    [
+      for (final MapEntry(key: clase, value: lista) in motivo.palabras.entries)
+        for (final p in lista.split(' '))
+          (palabra: p, clase: clase, puesto: 0, sonido: analizar(p)),
+    ],
+  );
+
   /// Repone la tilde de una palabra, por diccionario o por su terminación.
   String tildar(String palabra) => _tildes[palabra] ?? ponerTilde(palabra);
 
@@ -148,15 +176,20 @@ class Cerebro {
   }
 
   /// Responde a una línea, o null si no trae palabras.
-  /// [historial] son las respuestas anteriores, para no repetirse.
-  Respuesta? responder(String texto, [List<Respuesta> historial = const []]) {
+  /// [historial] son las respuestas anteriores, para no repetirse. Si hay un
+  /// [motivo], intenta hablar de él.
+  Respuesta? responder(
+    String texto, [
+    List<Respuesta> historial = const [],
+    Motivo? motivo,
+  ]) {
     final lectura = leer(texto);
     if (lectura == null) return null;
     if (lectura.crisis) {
       return const Respuesta(texto: mensajeCrisis, crisis: true);
     }
 
-    final mejor = _elegir(lectura, historial);
+    final (mejor, delMotivo) = _elegir(lectura, historial, motivo);
     if (mejor == null) {
       // Palabra muy rara: el bot lo reconoce en vez de fingir una rima.
       return Respuesta(
@@ -166,6 +199,8 @@ class Cerebro {
     return Respuesta(
       texto: mejor.texto,
       molde: mejor.molde,
+      apertura: mejor.apertura,
+      motivo: delMotivo ? motivo : null,
       palabraFinal: mejor.palabraFinal,
       palabraUsuario: lectura.palabraFinal,
       rima: mejor.rima,
@@ -174,10 +209,14 @@ class Cerebro {
 
   /// Contesta un turno de varias [lineas] con otras tantas, o con [largo] si
   /// el formato lo fija. Cada respuesta rima con una línea del usuario.
+  ///
+  /// Con un concepto, todas las líneas hablan de él. Los objetos de la
+  /// [consigna] se reparten: cada uno entra en una línea.
   Contestacion contestar(
     List<String> lineas, [
     List<Respuesta> historial = const [],
     int? largo,
+    Consigna consigna = Consigna.ninguna,
   ]) {
     final lecturas = [for (final l in lineas) leer(l)!];
     if (lecturas.any((l) => l.crisis) || leer(lineas.join(' '))!.crisis) {
@@ -188,16 +227,28 @@ class Cerebro {
     final total = largo ?? lineas.length;
     final destinos = esquema([for (final l in lecturas) l.palabraFinal], total);
     final dicho = [...historial], versos = <Respuesta>[];
-    for (final d in destinos) {
-      var verso = responder(lineas[d], dicho)!;
+    final pendientes = [...consigna.motivos];
+    for (final (i, d) in destinos.indexed) {
+      final motivo = switch (consigna.modo) {
+        Modo.concepto => consigna.motivos.single,
+        // Si en su línea no cupo un objeto, se intenta en la siguiente.
+        Modo.objetos
+            when pendientes.isNotEmpty &&
+                i * consigna.motivos.length >=
+                    (consigna.motivos.length - pendientes.length) * total =>
+          pendientes.first,
+        _ => null,
+      };
+      var verso = responder(lineas[d], dicho, motivo)!;
       // Si una palabra no tiene rima, se sigue con la de otra línea.
       for (final otra in lineas.reversed) {
         if (verso.rima != null) break;
-        final intento = responder(otra, dicho)!;
+        final intento = responder(otra, dicho, motivo)!;
         if (intento.rima != null) verso = intento;
       }
       versos.add(verso);
       dicho.add(verso);
+      pendientes.remove(verso.motivo);
       // Sin ninguna rima posible, el bot lo reconoce una sola vez.
       if (verso.rima == null) break;
     }
@@ -235,7 +286,12 @@ class Cerebro {
     return puntos;
   }
 
-  Propuesta? _elegir(Lectura lectura, List<Respuesta> historial) {
+  /// La mejor propuesta, y si habla del [motivo].
+  (Propuesta?, bool) _elegir(
+    Lectura lectura,
+    List<Respuesta> historial,
+    Motivo? motivo,
+  ) {
     final suya = lectura.palabraFinal;
     final usados = {for (final h in historial) h.texto};
     final finales = {
@@ -244,8 +300,12 @@ class Cerebro {
 
     final moldes = {for (final h in historial.reversed.take(8)) h.molde};
 
-    final propuestas = <(Propuesta, double)>[];
-    for (final recurso in recursos) {
+    final propuestas = <(Propuesta, double, bool)>[];
+    for (final recurso in [
+      ...recursos,
+      if (motivo != null)
+        RimaConMotivo(_saberDe(motivo), _apertura(motivo, historial)),
+    ]) {
       for (final p in recurso.proponer(lectura, _saber)) {
         final mia = p.palabraFinal;
         if (mia == suya) continue;
@@ -255,24 +315,38 @@ class Cerebro {
         if (p.molde != null && moldes.contains(p.molde)) puntos -= 20;
         // «Mando» y «comando» riman, pero suena a repetir la palabra.
         if (mia.endsWith(suya) || suya.endsWith(mia)) puntos -= 20;
-        propuestas.add((p, puntos));
+        propuestas.add((p, puntos, recurso is RimaConMotivo));
       }
     }
     propuestas.sort((a, b) => b.$2.compareTo(a.$2));
 
     // La métrica y la multisilábica cuestan más: solo para las finalistas.
     Propuesta? mejor;
+    var delMotivo = false;
     var record = double.negativeInfinity;
-    for (final (p, base) in propuestas.take(60)) {
+    for (final (p, base, conMotivo) in propuestas.take(60)) {
       final iguales = min(5, vocalesEnComun(lectura.texto, p.texto));
-      final desfase = min(8, (metrica(p.texto) - lectura.silabas).abs());
+      final silabas = metrica(p.texto);
+      final desfase = min(8, (silabas - lectura.silabas).abs());
       var puntos = base + 6 * iguales - 1.5 * desfase;
       if (usados.contains(p.texto)) puntos -= 300;
+      // Con apertura y palabra larga no cabría en el compás.
+      if (conMotivo) puntos -= 25 * max(0, silabas - 13);
       if (puntos > record) {
         record = puntos;
         mejor = p;
+        delMotivo = conMotivo;
       }
     }
-    return mejor;
+    return (mejor, delMotivo);
+  }
+
+  /// La apertura del [motivo] que lleva más tiempo sin usarse.
+  String _apertura(Motivo motivo, List<Respuesta> historial) {
+    final dichas = [for (final h in historial) h.apertura];
+    final aperturas = [...motivo.aperturas]..shuffle(_azar);
+    return aperturas.reduce(
+      (a, b) => dichas.lastIndexOf(b) < dichas.lastIndexOf(a) ? b : a,
+    );
   }
 }

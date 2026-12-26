@@ -10,6 +10,7 @@ import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
 import 'package:hipbot/voz/voz.dart';
+import 'package:hipbot/widgets/consigna.dart';
 import 'package:hipbot/widgets/escenario.dart';
 import 'package:hipbot/widgets/verso.dart';
 import 'package:material_ui/material_ui.dart';
@@ -504,5 +505,57 @@ void main() {
     expect(elegir(['en-US', 'es-ES', 'es_MX']), 'es_MX');
     expect(elegir(['en-US', 'es-ES']), 'es-ES');
     expect(elegir(['en-US']), isNull);
+  });
+
+  testWidgets('con un concepto se ve el tema y dura toda la batalla', (
+    t,
+  ) async {
+    await abrir(t);
+    await tocar(t, 'Concepto');
+    await t.pumpAndSettle();
+    expect(find.text('Soy el rey de la calle'), findsNothing);
+    final tarjeta = t.widget<TarjetaDeConsigna>(find.byType(TarjetaDeConsigna));
+    final tema = tarjeta.consigna.motivos.single.nombre;
+    await escribir(t, 'traigo una canción');
+    expect(find.text('Concepto: $tema', findRichText: true), findsOneWidget);
+    await escribir(t, 'vengo de abajo');
+    expect(find.text('Concepto: $tema', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('los objetos se marcan al nombrarlos y cambian de turno', (
+    t,
+  ) async {
+    await abrir(t);
+    await tocar(t, '4x4');
+    await t.pumpAndSettle();
+    await tocar(t, 'Objetos');
+    await t.pumpAndSettle();
+    List<String> pedidos() => [
+      for (final m
+          in t
+              .widget<TiraDeConsigna>(find.byType(TiraDeConsigna))
+              .consigna
+              .motivos)
+        m.nombre,
+    ];
+    final primeros = [
+      for (final m
+          in t
+              .widget<TarjetaDeConsigna>(find.byType(TarjetaDeConsigna))
+              .consigna
+              .motivos)
+        m.nombre,
+    ];
+    expect(primeros, hasLength(2));
+    await escribir(t, cuarteta);
+    final dichos = versos(t).skip(4).join(' ');
+    expect(primeros.every(dichos.contains), isTrue, reason: dichos);
+
+    final segundos = pedidos();
+    expect(segundos.toSet().intersection(primeros.toSet()), isEmpty);
+    expect(find.byIcon(Icons.check), findsNothing);
+    await t.enterText(find.byType(TextField), 'traigo mi ${segundos.first}');
+    await t.pump();
+    expect(find.byIcon(Icons.check), findsOneWidget);
   });
 }
