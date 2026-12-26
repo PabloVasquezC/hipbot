@@ -1,16 +1,16 @@
 # Hipbot
 
 App móvil de freestyle en español para Android y iPhone: rapeas o escribes una
-línea y el bot te responde rimando, sobre una base. Las rimas se piensan en el
-dispositivo, sin servicios externos. Pasar la voz a texto lo hace el navegador o el
-teléfono, que puede enviar el audio a su propio servicio (Google o Apple) y necesitar
-internet.
+línea y el bot te responde rimando, sobre una pista de rap. Las rimas se piensan en el
+dispositivo, sin servicios externos; la voz de los rivales la genera el servidor de la
+app. Pasar la voz a texto lo hace el navegador o el teléfono, que puede enviar el audio
+a su propio servicio (Google o Apple) y necesitar internet.
 
 ## Módulos
 
 - **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. El marcador junto a
   cada verso lo guarda en el perfil.
-  Con el micrófono la batalla es hablada: ver «Voz y base».
+  Con el micrófono la batalla es hablada: ver «Voz y pistas».
   El bot contesta con las mismas líneas que tira el usuario. En los formatos 4x4 y 8x8
   son 4 u 8 por turno, y la batalla termina al completar las pasadas elegidas.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
@@ -64,19 +64,27 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 4. `lib/cerebro/versos.dart` es el repertorio: remates y moldes. Agregar
    una línea basta para que el bot la use.
 
-## Voz y base
+## Voz y pistas
 
-- `lib/voz/voz.dart` define qué hace el sonido: base, voz del bot y oído.
+- `lib/voz/voz.dart` define qué hace el sonido: pista, voz de los rivales y oído.
   `voz_web.dart` usa las API del navegador; `voz_nativa.dart`, plugins para Android y
   iPhone. Los turnos los lleva `lib/pantallas/batalla.dart`.
-- El bot entra en el golpe fuerte de la base, que baja de volumen mientras alguien
-  habla. Una pausa corta separa versos y una larga cierra el turno; si al formato le
-  faltan líneas, se espera más. La batalla sigue sola hasta que el usuario calla o toca «Terminar».
+- `lib/voz/flujo.dart` es el flow: cada verso ocupa un compás, la sílaba acentuada de
+  la rima cae en el cuarto golpe y las demás se reparten hacia atrás por semicorcheas.
+- `api/voz.py` dice cualquier verso con cada sílaba en su lugar. Corre como función en
+  Vercel, con un modelo de voz abierto y sin servicios pagos. `lib/voz/rapeo.dart` se lo
+  pide y lo ajusta al tempo de la pista. Sin conexión habla la voz del teléfono.
+- `lib/voz/rivales.dart` lista a los rivales: qué voz usa cada uno y con qué tono.
+- La pista no cambia de volumen en toda la batalla. Una pausa corta separa versos y una
+  larga cierra el turno; si al formato le faltan líneas, se espera más. La batalla sigue
+  sola hasta que el usuario calla o toca «Terminar».
 - En iPhone, Safari a veces deja de entregar lo que oye
   ([WebKit 321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Por eso hay un
   tope de espera, y el texto siempre está disponible.
-- `assets/sonido/base.wav` se genera con `herramientas/crear_base.py`, sin muestras
-  de terceros. Si cambias el tempo, cambia también `_medioCompas` en `voz.dart`.
+- `assets/pistas` se genera con `herramientas/crear_pistas.py`, sin muestras de
+  terceros. El tempo y el swing de cada una están también en `lib/voz/pistas.dart`.
+- La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
+  2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
 
 ## Datos
 

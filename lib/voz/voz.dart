@@ -1,8 +1,10 @@
-/// El sonido de la batalla: la base, la voz del bot y el oído que entiende al
+/// El sonido de la batalla: la pista, la voz del rival y el oído que entiende al
 /// usuario. La web usa el navegador directamente y los teléfonos, plugins.
 library;
 
 import '../cerebro/estrofa.dart';
+import 'pistas.dart';
+import 'rivales.dart';
 import 'voz_nativa.dart' if (dart.library.js_interop) 'voz_web.dart';
 
 /// Por qué no se pudo escuchar al usuario.
@@ -27,36 +29,32 @@ class FallaDeVoz implements Exception {
   final Falla falla;
 }
 
-/// Cuánto suena la base según quién tenga la palabra.
-enum Volumen {
-  libre(0.6),
-  bot(0.35),
-
-  /// Casi nada, para que el micrófono oiga la voz y no la base.
-  usuario(0.1);
-
-  const Volumen(this.nivel);
-
-  final double nivel;
-}
-
 abstract class Voz {
   factory Voz() => crearVoz();
 
   /// Falso si el navegador no trae reconocimiento de voz.
   bool get puedeEscuchar;
 
-  /// Pone la base a sonar en bucle. En la web hay que llamarla al tocar algo,
-  /// porque el navegador no deja sonar nada antes.
-  Future<void> sonarBase();
-  void pararBase();
-  void volumenBase(Volumen volumen);
+  /// Pone [pista] a sonar en bucle, siempre al mismo volumen. En la web hay que
+  /// llamarla al tocar algo, porque el navegador no deja sonar nada antes.
+  Future<void> sonarPista(Pista pista);
+  void pararPista();
 
-  /// Cuánto lleva sonando la base, o null si está callada.
-  Duration? get avanceBase;
+  /// Espera a que la pista empiece un compás. Si está callada, no espera.
+  Future<void> alCompas();
 
-  /// Dice el texto y termina cuando se calla. Si no hay voz, termina igual.
-  Future<void> decir(String texto, {bool rapeando = true});
+  /// [rival] rapea un verso por compás, a tiempo con la pista si está sonando,
+  /// y termina al cerrar el último. [alEmpezar] avisa que ya entró.
+  Future<void> rapear(
+    List<String> versos,
+    Rival rival,
+    Pista pista, {
+    void Function()? alEmpezar,
+  });
+
+  /// Dice [texto] con la voz del dispositivo, sin ritmo. Termina cuando se
+  /// calla, y si no hay voz termina igual.
+  Future<void> decir(String texto);
 
   /// Escucha un turno, hasta la primera pausa larga. Con [lineas], espera más
   /// si todavía faltan. Lo que se dijo entre pausas cortas va en renglones
@@ -70,19 +68,8 @@ abstract class Voz {
   /// Da el turno por terminado sin esperar la pausa.
   void cerrarVerso();
 
-  /// Corta la voz del bot y deja de escuchar. La base sigue.
+  /// Corta al rival y deja de escuchar. La pista sigue.
   void callar();
-}
-
-/// Dos tiempos de la base, que va a 90 BPM (ver herramientas/crear_base.py).
-const _medioCompas = Duration(microseconds: 1333333);
-
-/// Espera al próximo golpe fuerte de la base, para que el bot entre a tiempo.
-Future<void> alGolpe(Voz voz) async {
-  final avance = voz.avanceBase;
-  if (avance == null) return;
-  final pasado = avance.inMicroseconds % _medioCompas.inMicroseconds;
-  await Future<void>.delayed(_medioCompas - Duration(microseconds: pasado));
 }
 
 /// Tope para una frase, por si el motor de voz nunca avisa que terminó.
@@ -120,7 +107,7 @@ String unirPartes(Iterable<String> partes) {
   return salida.join('\n');
 }
 
-/// Los acentos preferidos para el bot, del más cercano al más lejano.
+/// Los acentos preferidos para la voz del dispositivo, del más cercano al más lejano.
 const _acentos = ['es-419', 'es-us', 'es-mx', 'es-cl', 'es-co', 'es-ar', 'es'];
 
 /// Elige la voz en español más latinoamericana, según el idioma de cada una.

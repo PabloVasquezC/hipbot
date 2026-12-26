@@ -8,6 +8,8 @@ import '../cerebro/estrofa.dart';
 import '../cerebro/pares.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../voz/pistas.dart';
+import '../voz/rivales.dart';
 import '../voz/voz.dart';
 import '../widgets/robot.dart';
 import '../widgets/verso.dart';
@@ -74,10 +76,10 @@ class _BatallaState extends State<Batalla> {
   var _hablando = false;
 
   var _fase = Fase.texto;
-  var _baseSuena = false;
+  var _pistaSuena = false;
 
-  /// El usuario apagó la base: la batalla hablada va sin ella.
-  var _sinBase = false;
+  /// El usuario apagó la pista: la batalla hablada va sin ella.
+  var _sinPista = false;
 
   /// Lo que se le va entendiendo al usuario.
   var _oido = '';
@@ -91,6 +93,8 @@ class _BatallaState extends State<Batalla> {
   late final AppLifecycleListener _ciclo;
 
   Voz get _voz => widget.voz;
+  Rival get _rival => widget.perfil.rival;
+  Pista get _pista => widget.perfil.pista;
 
   @override
   void initState() {
@@ -120,7 +124,7 @@ class _BatallaState extends State<Batalla> {
     _ciclo.dispose();
     _voz
       ..callar()
-      ..pararBase();
+      ..pararPista();
     _reloj?.cancel();
     _campo.dispose();
     _foco.dispose();
@@ -185,46 +189,57 @@ class _BatallaState extends State<Batalla> {
     _ronda++;
     _voz
       ..callar()
-      ..pararBase();
+      ..pararPista();
     if (!mounted) return;
     setState(() {
       _fase = Fase.texto;
-      _baseSuena = _hablando = false;
+      _pistaSuena = _hablando = false;
       _aviso = aviso;
     });
   }
 
-  void _ponerBase() {
-    _voz.volumenBase(Volumen.libre);
-    unawaited(_voz.sonarBase());
-    setState(() => _baseSuena = true);
+  void _ponerPista() {
+    unawaited(_voz.sonarPista(_pista));
+    setState(() => _pistaSuena = true);
   }
 
-  void _alternarBase() {
-    _sinBase = _baseSuena;
-    if (!_baseSuena) return _ponerBase();
-    _voz.pararBase();
-    setState(() => _baseSuena = false);
+  void _alternarPista() {
+    _sinPista = _pistaSuena;
+    if (!_pistaSuena) return _ponerPista();
+    _voz.pararPista();
+    setState(() => _pistaSuena = false);
+  }
+
+  /// Elige la pista y la deja sonando, para oír cómo es.
+  void _elegirPista(Pista pista) {
+    _interrumpir();
+    widget.perfil.pista = pista;
+    _sinPista = false;
+    _ponerPista();
+  }
+
+  /// Elige al rival, que se presenta con su voz.
+  void _elegirRival(Rival rival) {
+    _interrumpir();
+    setState(() => widget.perfil.rival = rival);
+    unawaited(_decir([rival.saludo]));
   }
 
   Future<void> _rapear() async {
     _foco.unfocus();
     _interrumpir();
     final ronda = _ronda;
-    if (!_sinBase && !_baseSuena) _ponerBase();
+    if (!_sinPista && !_pistaSuena) _ponerPista();
     setState(() {
       _fase = Fase.entrada;
       _aviso = null;
     });
-    // Además de dar la entrada, hablar dentro del toque es lo que le abre la
-    // voz al bot en iPhone.
-    await _voz.decir('¡Dale!');
+    await _voz.alCompas();
     if (ronda == _ronda) await _escuchar();
   }
 
   Future<void> _escuchar() async {
     final ronda = _ronda;
-    _voz.volumenBase(Volumen.usuario);
     setState(() {
       _fase = Fase.escuchando;
       _oido = '';
@@ -247,33 +262,31 @@ class _BatallaState extends State<Batalla> {
       _fase = Fase.respondiendo;
       _turnos.add(Turno(lineas));
     });
-    _voz.volumenBase(Volumen.bot);
     _contestar(_turnos.last, nuevo: true);
   }
 
-  /// El bot dice su respuesta, entrando con la base si está sonando.
-  Future<void> _decir(Contestacion respuesta) async {
+  /// El rival rapea [versos], uno por compás.
+  Future<void> _decir(List<String> versos) async {
     final ronda = _ronda;
-    _voz.volumenBase(Volumen.bot);
-    for (final verso in respuesta.versos) {
-      await alGolpe(_voz);
-      if (ronda != _ronda) return;
-      setState(() => _hablando = true);
-      await _voz.decir(verso.texto);
-      if (ronda != _ronda) return;
-      setState(() => _hablando = false);
-    }
-    _voz.volumenBase(Volumen.libre);
+    await _voz.rapear(
+      versos,
+      _rival,
+      _pista,
+      alEmpezar: () {
+        if (ronda == _ronda) setState(() => _hablando = true);
+      },
+    );
+    if (ronda == _ronda) setState(() => _hablando = false);
   }
 
   /// Dice la respuesta y le devuelve el turno al usuario.
   Future<void> _seguirHablando(Contestacion respuesta) async {
     if (respuesta.crisis) {
       _silencio();
-      return _voz.decir(respuesta.versos.first.texto, rapeando: false);
+      return _voz.decir(respuesta.versos.first.texto);
     }
     final ronda = _ronda;
-    await _decir(respuesta);
+    await _decir([for (final v in respuesta.versos) v.texto]);
     if (ronda != _ronda) return;
     if (_terminada) return _silencio();
     await _escuchar();
@@ -380,7 +393,10 @@ class _BatallaState extends State<Batalla> {
                         ? 72
                         : min(250, caja.maxHeight * 0.3),
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Robot(hablando: _hablando),
+                    child: Robot(
+                      hablando: _hablando,
+                      color: Color(_rival.color),
+                    ),
                   ),
                   Expanded(child: _turnos.isEmpty ? _inicio(c) : _versos(c)),
                   if (_aviso case final aviso?)
@@ -427,7 +443,7 @@ class _BatallaState extends State<Batalla> {
                   color: c.tinta,
                 ),
               ),
-              if (_formato != Formato.libre && _turnos.isNotEmpty)
+              if (_turnos.isNotEmpty)
                 Text(
                   _marcador(),
                   style: TextStyle(fontSize: 16, color: c.tinta),
@@ -445,22 +461,24 @@ class _BatallaState extends State<Batalla> {
             child: const Text('Nueva batalla'),
           ),
         IconButton(
-          onPressed: _alternarBase,
-          isSelected: _baseSuena,
+          onPressed: _alternarPista,
+          isSelected: _pistaSuena,
           color: c.tinta,
-          tooltip: _baseSuena ? 'Apagar la base' : 'Poner la base',
+          tooltip: _pistaSuena ? 'Apagar la pista' : 'Poner la pista',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Icon(_baseSuena ? Icons.music_note : Icons.music_off),
+          icon: Icon(_pistaSuena ? Icons.music_note : Icons.music_off),
         ),
       ],
     ),
   );
 
-  /// Por ejemplo: «4x4, pasada 1 de 2».
+  /// Por ejemplo: «Contra Hipbot, pasada 1 de 2».
   String _marcador() {
+    final contra = 'Contra ${_rival.nombre}';
+    if (_formato == Formato.libre) return contra;
     final leToca = !_pensando && _fase != Fase.respondiendo;
     final pasada = min(_pasadas, _tiradas + (leToca ? 1 : 0));
-    return '${_formato.nombre}, pasada $pasada de $_pasadas';
+    return '$contra, pasada $pasada de $_pasadas';
   }
 
   /// La invitación a rapear, según el formato elegido.
@@ -473,10 +491,80 @@ class _BatallaState extends State<Batalla> {
     return nombre.isEmpty ? pedido.replaceFirst('r', 'R') : '$nombre, $pedido';
   }
 
+  Widget _titulo(Colores c, String texto) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(texto, style: TextStyle(fontSize: 16, color: c.tinta)),
+  );
+
+  Widget _rivales(Colores c) => RadioGroup<Rival>(
+    groupValue: _rival,
+    onChanged: (r) => _elegirRival(r!),
+    child: Material(
+      color: c.tarjeta,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final r in Rival.values)
+            RadioListTile<Rival>(
+              value: r,
+              activeColor: c.tinta,
+              contentPadding: const EdgeInsets.only(left: 8, right: 16),
+              title: Text(
+                r.nombre,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: c.tinta,
+                ),
+              ),
+              subtitle: Text(
+                r.estilo,
+                style: TextStyle(fontSize: 15, color: c.tinta),
+              ),
+              secondary: Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: Color(r.color),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.tinta, width: 2),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _pistas(Colores c) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final p in Pista.values)
+        ChoiceChip(
+          label: Text(p.nombre),
+          selected: p == _pista,
+          onSelected: (_) => _elegirPista(p),
+          showCheckmark: false,
+          backgroundColor: c.fondo,
+          selectedColor: c.tinta,
+          side: BorderSide(color: c.tinta, width: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          labelStyle: TextStyle(
+            fontFamily: 'Rubik',
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: p == _pista ? c.fondo : c.tinta,
+          ),
+        ),
+    ],
+  );
+
   /// Botones para elegir una de pocas opciones.
   Widget _opciones<T>(
     Colores c, {
-    String? titulo,
+    required String titulo,
     required Map<T, String> opciones,
     required T elegida,
     required ValueChanged<T> alElegir,
@@ -485,10 +573,7 @@ class _BatallaState extends State<Batalla> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (titulo != null) ...[
-          Text(titulo, style: TextStyle(fontSize: 16, color: c.tinta)),
-          const SizedBox(height: 8),
-        ],
+        _titulo(c, titulo),
         SegmentedButton<T>(
           segments: [
             for (final MapEntry(:key, :value) in opciones.entries)
@@ -535,8 +620,12 @@ class _BatallaState extends State<Batalla> {
           ),
         ),
         const SizedBox(height: 16),
+        _titulo(c, 'Contra quién'),
+        _rivales(c),
+        const SizedBox(height: 16),
         _opciones(
           c,
+          titulo: 'Formato',
           opciones: {for (final f in Formato.values) f: f.nombre},
           elegida: _formato,
           alElegir: (f) => _formato = f,
@@ -551,6 +640,9 @@ class _BatallaState extends State<Batalla> {
             elegida: _pasadas,
             alElegir: (n) => _pasadas = n,
           ),
+        _titulo(c, 'Pista'),
+        _pistas(c),
+        const SizedBox(height: 20),
         if (_voz.puedeEscuchar) ...[
           FilledButton.icon(
             onPressed: _rapear,
@@ -560,7 +652,7 @@ class _BatallaState extends State<Batalla> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Con audífonos te entiendo mejor.',
+            'Usa audífonos: así el micrófono oye tu voz y no la pista.',
             style: TextStyle(fontSize: 16, color: c.tinta),
           ),
         ] else
@@ -611,7 +703,9 @@ class _BatallaState extends State<Batalla> {
         onEscuchar: i == 0 && _fase == Fase.texto && turno.respuesta != null
             ? () {
                 _interrumpir();
-                unawaited(_decir(turno.respuesta!));
+                unawaited(
+                  _decir([for (final v in turno.respuesta!.versos) v.texto]),
+                );
               }
             : null,
       );
@@ -665,7 +759,7 @@ class _BatallaState extends State<Batalla> {
                           final n => 'Te escucho, tira tus $n líneas',
                         },
                         Fase.entrada => 'Prepárate…',
-                        _ => 'Le toca a Hipbot',
+                        _ => 'Le toca a ${_rival.nombre}',
                       }, style: TextStyle(fontSize: 17, color: c.tinta)),
                     ),
                   ),

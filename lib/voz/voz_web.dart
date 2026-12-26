@@ -1,27 +1,40 @@
-/// La voz en el navegador, sin plugins: Web Audio repite la base sin cortes y
-/// deja bajarle el volumen también en iPhone, donde <audio> no obedece.
+/// La voz en el navegador, sin plugins: Web Audio repite la pista sin cortes y
+/// lleva a los rivales con el mismo reloj, así cada sílaba cae a tiempo.
 library;
 
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
+import 'pistas.dart';
+import 'rapeo.dart';
+import 'rivales.dart';
 import 'voz.dart';
 
 Voz crearVoz() => VozWeb();
 
+/// La pista va por debajo de la voz, y no cambia de volumen en la batalla.
+const _nivelPista = 0.45;
+
 class VozWeb implements Voz {
   web.AudioContext? _audio;
-  web.GainNode? _ganancia;
-  web.AudioBuffer? _grabacion;
-  web.AudioBufferSourceNode? _base;
-  var _inicioBase = 0.0;
-  var _quiereBase = false;
-  var _volumen = Volumen.libre;
+  final _grabaciones = <Pista, web.AudioBuffer>{};
+  web.AudioBufferSourceNode? _fuente;
+  Pista? _suena;
+  Pista? _pedida;
+  var _inicio = 0.0;
+
+  final _estudio = Estudio();
+  final _versos = <web.AudioBufferSourceNode>[];
+
+  /// Se completa al callar a los rivales a mitad de un verso.
+  Completer<void>? _corte;
+  var _hablaAbierta = false;
 
   /// Se guarda porque Chrome pierde el aviso final de una frase sin dueño.
   web.SpeechSynthesisUtterance? _frase;
@@ -43,72 +56,159 @@ class VozWeb implements Voz {
   @override
   bool get puedeEscuchar => _reconocedor != null;
 
-  // La base
+  // La pista
+
+  /// Enciende el sonido. Va antes de cualquier espera: la primera vez solo vale
+  /// mientras dura el toque. En iPhone el micrófono puede dejarlo en pausa.
+  web.AudioContext _despertar() {
+    final audio = _audio ??= web.AudioContext();
+    if (audio.state != 'running') {
+      unawaited(audio.resume().toDart.then((_) {}, onError: (_) {}));
+    }
+    if (!_hablaAbierta && globalContext.has('speechSynthesis')) {
+      // iPhone solo deja hablar después si algo se dijo al tocar.
+      _hablaAbierta = true;
+      web.window.speechSynthesis.speak(
+        web.SpeechSynthesisUtterance(' ')..volume = 0,
+      );
+    }
+    return audio;
+  }
+
+  web.AudioBufferSourceNode _conectar(web.AudioBuffer sonido, double nivel) {
+    final audio = _audio!;
+    final ganancia = audio.createGain()..connect(audio.destination);
+    ganancia.gain.value = nivel;
+    return audio.createBufferSource()
+      ..buffer = sonido
+      ..connect(ganancia);
+  }
 
   @override
-  Future<void> sonarBase() async {
-    _quiereBase = true;
+  Future<void> sonarPista(Pista pista) async {
+    _pedida = pista;
     try {
-      final audio = _audio ??= web.AudioContext();
-      // Va antes de cualquier espera: solo vale mientras dura el toque.
-      unawaited(audio.resume().toDart);
-      if (_grabacion == null) {
-        final datos = await rootBundle.load('assets/sonido/base.wav');
+      final audio = _despertar();
+      var sonido = _grabaciones[pista];
+      if (sonido == null) {
+        final datos = await rootBundle.load('assets/${pista.archivo}');
         // Se copia porque decodificar deja inservible el original.
         final copia = Uint8List.fromList(
           datos.buffer.asUint8List(datos.offsetInBytes, datos.lengthInBytes),
         );
-        _grabacion = await audio.decodeAudioData(copia.buffer.toJS).toDart;
+        sonido = _grabaciones[pista] = await audio
+            .decodeAudioData(copia.buffer.toJS)
+            .toDart;
       }
-      if (!_quiereBase || _base != null) return;
-      final ganancia = _ganancia ??= audio.createGain()
-        ..connect(audio.destination);
-      ganancia.gain.value = _volumen.nivel;
-      _base = audio.createBufferSource()
-        ..buffer = _grabacion
+      if (_pedida != pista || _suena == pista) return;
+      _fuente?.stop();
+      _inicio = audio.currentTime + 0.05;
+      _fuente = _conectar(sonido, _nivelPista)
         ..loop = true
-        ..connect(ganancia)
-        ..start();
-      _inicioBase = audio.currentTime;
+        ..start(_inicio);
+      _suena = pista;
     } catch (e) {
-      debugPrint('La base no pudo sonar: $e');
+      debugPrint('La pista no pudo sonar: $e');
     }
   }
 
   @override
-  void pararBase() {
-    _quiereBase = false;
-    _base
+  void pararPista() {
+    _pedida = _suena = null;
+    _fuente
       ?..stop()
       ..disconnect();
-    _base = null;
+    _fuente = null;
   }
 
   @override
-  void volumenBase(Volumen volumen) {
-    _volumen = volumen;
-    final audio = _audio;
-    if (audio == null) return;
-    // En iPhone el micrófono puede dejar la base en pausa.
-    if (_base != null && audio.state != 'running') {
-      unawaited(audio.resume().toDart.then((_) {}, onError: (_) {}));
+  Future<void> alCompas() async {
+    final audio = _audio, pista = _suena;
+    if (audio == null || pista == null || audio.state != 'running') return;
+    final van = (audio.currentTime - _inicio) / pista.compas;
+    await _esperar(_inicio + van.ceil() * pista.compas - audio.currentTime);
+  }
+
+  /// Espera [segundos], o hasta que alguien mande callar.
+  Future<void> _esperar(double segundos) {
+    final corte = _corte ??= Completer<void>();
+    return Future.any([
+      corte.future,
+      Future<void>.delayed(
+        Duration(microseconds: (max(0, segundos) * 1e6).round()),
+      ),
+    ]);
+  }
+
+  // La voz del rival
+
+  @override
+  Future<void> rapear(
+    List<String> versos,
+    Rival rival,
+    Pista pista, {
+    void Function()? alEmpezar,
+  }) async {
+    final audio = _despertar();
+    final corte = _corte ??= Completer<void>();
+    // Sin pista, el rival lleva su propio compás.
+    final inicio = _suena == pista ? _inicio : audio.currentTime;
+    double comienzo(int compas) => inicio + compas * pista.compas;
+
+    int? compas;
+    for (final (i, verso) in versos.indexed) {
+      // Mientras suena uno se prepara el que sigue. Para que no haya cortes, el
+      // primero espera al segundo.
+      final siguiente = i + 1 < versos.length
+          ? _estudio.adelantar(versos[i + 1], rival)
+          : null;
+      Float32List? onda;
+      try {
+        onda = await _estudio.grabar(verso, rival, pista);
+      } catch (e) {
+        debugPrint('No se pudo cargar la voz: $e');
+      }
+      if (i == 0) await siguiente;
+      if (corte.isCompleted) return;
+      if (onda == null) {
+        // Sin grabación, al menos que se oiga lo que dice.
+        if (compas != null) {
+          await _esperar(comienzo(compas + 1) - audio.currentTime);
+        }
+        if (corte.isCompleted) return;
+        alEmpezar?.call();
+        alEmpezar = null;
+        await decir(verso);
+        if (corte.isCompleted) return;
+        continue;
+      }
+      final pronto = audio.currentTime + 0.05 + adelanto - inicio;
+      compas = max((pronto / pista.compas).ceil(), (compas ?? -1) + 1);
+      final sonido = audio.createBuffer(1, onda.length, hzVoz)
+        ..copyToChannel(onda.toJS, 0);
+      _versos.add(_conectar(sonido, 1)..start(comienzo(compas) - adelanto));
+      if (alEmpezar != null) {
+        final avisar = alEmpezar;
+        alEmpezar = null;
+        unawaited(
+          _esperar(comienzo(compas) - adelanto - audio.currentTime).then((_) {
+            if (!corte.isCompleted) avisar();
+          }),
+        );
+      }
+      // Deja respirar a la pantalla antes de preparar el siguiente.
+      await Future<void>.delayed(Duration.zero);
+      if (corte.isCompleted) return;
     }
-    _ganancia?.gain.setTargetAtTime(volumen.nivel, audio.currentTime, 0.08);
+    if (compas != null) {
+      // El turno pasa justo antes del compás siguiente.
+      await _esperar(comienzo(compas + 1) - 0.1 - audio.currentTime);
+    }
+    if (!corte.isCompleted) _versos.clear();
   }
 
   @override
-  Duration? get avanceBase {
-    final audio = _audio;
-    if (_base == null || audio == null || audio.state != 'running') return null;
-    return Duration(
-      microseconds: ((audio.currentTime - _inicioBase) * 1e6).round(),
-    );
-  }
-
-  // La voz del bot
-
-  @override
-  Future<void> decir(String texto, {bool rapeando = true}) async {
+  Future<void> decir(String texto) async {
     if (!globalContext.has('speechSynthesis')) return;
     final dicho = _dicho = Completer<void>();
     void terminar(web.Event _) {
@@ -119,8 +219,7 @@ class VozWeb implements Voz {
     final voz = elegirVoz(sintesis.getVoices().toDart, (v) => v.lang);
     final frase = _frase = web.SpeechSynthesisUtterance(texto)
       ..lang = voz?.lang ?? 'es-MX'
-      ..pitch = rapeando ? 0.8 : 1
-      ..rate = rapeando ? 1.12 : 0.95
+      ..rate = 0.95
       ..onend = terminar.toJS
       ..onerror = terminar.toJS;
     if (voz != null) frase.voice = voz;
@@ -139,6 +238,7 @@ class VozWeb implements Voz {
     void Function(String parcial) alOir, {
     int lineas = 1,
   }) {
+    _estudio.despertar();
     final verso = _verso = Completer<String?>();
     _oidoHasta = '';
     _abrirOido(verso, alOir, lineas);
@@ -190,7 +290,9 @@ class VozWeb implements Voz {
     }
 
     void alEmpezar(web.Event _) {
-      if (_verso != verso || _oidoHasta.isNotEmpty) return;
+      if (_verso != verso) return;
+      _despertar();
+      if (_oidoHasta.isNotEmpty) return;
       // Safari a veces queda sordo sin avisar: no se le espera para siempre.
       _silencio?.cancel();
       _silencio = Timer(esperaSinVoz, cerrarVerso);
@@ -245,6 +347,12 @@ class VozWeb implements Voz {
 
   @override
   void callar() {
+    _corte?.complete();
+    _corte = null;
+    for (final verso in _versos) {
+      verso.stop();
+    }
+    _versos.clear();
     if (globalContext.has('speechSynthesis')) {
       web.window.speechSynthesis.cancel();
     }

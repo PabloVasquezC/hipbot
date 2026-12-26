@@ -7,6 +7,8 @@ import 'package:hipbot/aprende/lecciones.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
 import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
+import 'package:hipbot/voz/pistas.dart';
+import 'package:hipbot/voz/rivales.dart';
 import 'package:hipbot/voz/voz.dart';
 import 'package:hipbot/widgets/verso.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,8 +16,8 @@ import 'package:material_ui/material_ui.dart';
 /// Anota lo que suena y deja que la prueba haga de usuario.
 class VozFalsa implements Voz {
   final dichos = <String>[];
-  var base = false;
-  Volumen? volumen;
+  Pista? pista;
+  Rival? rival;
   Completer<String?>? verso;
   void Function(String)? alOir;
   int? lineas;
@@ -23,16 +25,25 @@ class VozFalsa implements Voz {
   @override
   var puedeEscuchar = true;
   @override
-  Duration? get avanceBase => null;
+  Future<void> sonarPista(Pista p) async => pista = p;
   @override
-  Future<void> sonarBase() async => base = true;
+  void pararPista() => pista = null;
   @override
-  void pararBase() => base = false;
+  Future<void> alCompas() async {}
   @override
-  void volumenBase(Volumen v) => volumen = v;
+  Future<void> rapear(
+    List<String> versos,
+    Rival rival,
+    Pista pista, {
+    void Function()? alEmpezar,
+  }) async {
+    this.rival = rival;
+    dichos.addAll(versos);
+    alEmpezar?.call();
+  }
+
   @override
-  Future<void> decir(String texto, {bool rapeando = true}) async =>
-      dichos.add(texto);
+  Future<void> decir(String texto) async => dichos.add(texto);
   @override
   Future<String?> escuchar(void Function(String) alOir, {int lineas = 1}) {
     this.alOir = alOir;
@@ -95,11 +106,14 @@ void main() {
     return textos.single.textSpan!.toPlainText();
   }
 
-  Future<void> tirarEjemplo(WidgetTester t) async {
-    await t.ensureVisible(find.text('Soy el rey de la calle'));
+  Future<void> tocar(WidgetTester t, String texto) async {
+    await t.ensureVisible(find.text(texto));
     await t.pumpAndSettle();
-    await t.tap(find.text('Soy el rey de la calle'));
+    await t.tap(find.text(texto));
   }
+
+  Future<void> tirarEjemplo(WidgetTester t) =>
+      tocar(t, 'Soy el rey de la calle');
 
   /// Las líneas que se ven en la batalla, del usuario y del bot.
   List<String> versos(WidgetTester t) => [
@@ -276,7 +290,7 @@ void main() {
 
     testWidgets('dos pasadas de 4x4 y se acaba', (t) async {
       await abrir(t);
-      await t.tap(find.text('4x4'));
+      await tocar(t, '4x4');
       await t.pumpAndSettle();
       expect(find.text('Rapea 4 líneas y te devuelvo 4'), findsOneWidget);
 
@@ -287,46 +301,43 @@ void main() {
 
       await escribir(t, cuarteta);
       expect(versos(t), hasLength(8));
-      expect(find.text('4x4, pasada 2 de 2'), findsOneWidget);
+      expect(find.textContaining('pasada 2 de 2'), findsOneWidget);
       await escribir(t, cuarteta);
       expect(find.text('Se acabó el 4x4'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
 
       await t.tap(find.text('Otra pasada'));
       await t.pumpAndSettle();
-      expect(find.text('4x4, pasada 3 de 3'), findsOneWidget);
+      expect(find.textContaining('pasada 3 de 3'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
     });
 
     testWidgets('un 8x8 hablado termina solo', (t) async {
       await abrir(t);
-      await t.tap(find.text('8x8'));
+      await tocar(t, '8x8');
       await t.pumpAndSettle();
-      await t.tap(find.text('1'));
+      await tocar(t, '1');
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Batallar con la voz'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Batallar con la voz'));
+      await tocar(t, 'Batallar con la voz');
       await t.pumpAndSettle();
       expect(voz.lineas, 8);
       expect(find.text('Te escucho, tira tus 8 líneas'), findsOneWidget);
       voz.verso!.complete('$cuarteta\n$cuarteta');
       voz.verso = null;
       await t.pumpAndSettle(const Duration(milliseconds: 600));
-      // La entrada y las ocho líneas del bot.
-      expect(voz.dichos, hasLength(9));
+      expect(voz.dichos, hasLength(8));
       expect(voz.verso, isNull);
-      expect(voz.base, isFalse);
+      expect(voz.pista, isNull);
       expect(find.text('Se acabó el 8x8'), findsOneWidget);
     });
 
     testWidgets('una crisis no gasta la pasada', (t) async {
       await abrir(t);
-      await t.tap(find.text('4x4'));
+      await tocar(t, '4x4');
       await t.pumpAndSettle();
       await escribir(t, 'hola\nme quiero morir\nno sé\nadiós');
       expect(find.text(mensajeCrisis), findsOneWidget);
-      expect(find.text('4x4, pasada 1 de 2'), findsOneWidget);
+      expect(find.textContaining('pasada 1 de 2'), findsOneWidget);
       expect(perfil.vacio, isTrue);
     });
   });
@@ -334,7 +345,7 @@ void main() {
   group('batalla hablada', () {
     Future<void> empezar(WidgetTester t) async {
       await abrir(t);
-      await t.tap(find.text('Batallar con la voz'));
+      await tocar(t, 'Batallar con la voz');
       await t.pumpAndSettle();
     }
 
@@ -342,8 +353,7 @@ void main() {
       t,
     ) async {
       await empezar(t);
-      expect(voz.base, isTrue);
-      expect(voz.volumen, Volumen.usuario);
+      expect(voz.pista, Pista.boombap);
       expect(find.text('Te escucho, tira tu verso'), findsOneWidget);
 
       voz.alOir!('traigo una');
@@ -352,14 +362,14 @@ void main() {
       final primero = voz.verso!..complete('traigo una canción');
       await t.pumpAndSettle(const Duration(milliseconds: 600));
 
-      expect(voz.dichos, ['¡Dale!', rimaDelBot(t)]);
+      expect(voz.dichos, [rimaDelBot(t)]);
       expect(perfil.versos, 1);
       expect(voz.verso, isNot(primero));
       expect(find.text('Te escucho, tira tu verso'), findsOneWidget);
 
       await t.tap(find.text('Terminar'));
       await t.pumpAndSettle();
-      expect(voz.base, isFalse);
+      expect(voz.pista, isNull);
       expect(find.byType(TextField), findsOneWidget);
     });
 
@@ -368,7 +378,7 @@ void main() {
       voz.verso!.complete(null);
       await t.pumpAndSettle();
       expect(find.textContaining('No te escuché'), findsOneWidget);
-      expect(voz.base, isFalse);
+      expect(voz.pista, isNull);
 
       await t.tap(find.byTooltip('Batallar con la voz'));
       await t.pumpAndSettle();
@@ -377,13 +387,13 @@ void main() {
       expect(find.text(Falla.permiso.mensaje), findsOneWidget);
     });
 
-    testWidgets('una crisis apaga la base y no sigue la batalla', (t) async {
+    testWidgets('una crisis apaga la pista y no sigue la batalla', (t) async {
       await empezar(t);
       voz.verso!.complete('me quiero morir');
       voz.verso = null;
       await t.pumpAndSettle(const Duration(milliseconds: 600));
       expect(voz.dichos.last, mensajeCrisis);
-      expect(voz.base, isFalse);
+      expect(voz.pista, isNull);
       expect(voz.verso, isNull);
       expect(perfil.vacio, isTrue);
     });
@@ -392,20 +402,20 @@ void main() {
       await empezar(t);
       await t.tap(find.text('Aprende'));
       await t.pumpAndSettle();
-      expect(voz.base, isFalse);
+      expect(voz.pista, isNull);
       expect(voz.verso, isNull);
     });
 
-    testWidgets('respeta la base apagada', (t) async {
+    testWidgets('respeta la pista apagada', (t) async {
       await abrir(t);
-      await t.tap(find.byTooltip('Poner la base'));
+      await t.tap(find.byTooltip('Poner la pista'));
       await t.pump();
-      expect(voz.base, isTrue);
-      await t.tap(find.byTooltip('Apagar la base'));
+      expect(voz.pista, Pista.boombap);
+      await t.tap(find.byTooltip('Apagar la pista'));
       await t.pump();
-      await t.tap(find.text('Batallar con la voz'));
+      await tocar(t, 'Batallar con la voz');
       await t.pumpAndSettle();
-      expect(voz.base, isFalse);
+      expect(voz.pista, isNull);
     });
 
     testWidgets('una respuesta escrita se puede escuchar', (t) async {
@@ -416,6 +426,31 @@ void main() {
       await t.tap(find.text('Escuchar'));
       await t.pumpAndSettle();
       expect(voz.dichos, [rimaDelBot(t)]);
+    });
+
+    testWidgets('se elige rival y pista, y quedan guardados', (t) async {
+      await abrir(t);
+      await tocar(t, 'Don Bruno');
+      await t.pumpAndSettle();
+      expect(voz.rival, Rival.bruno);
+      expect(voz.dichos, [Rival.bruno.saludo]);
+
+      await tocar(t, 'Trap');
+      await t.pumpAndSettle();
+      expect(voz.pista, Pista.trap);
+
+      await escribir(t, 'traigo una canción');
+      expect(find.text('Contra Don Bruno'), findsOneWidget);
+      await t.tap(find.text('Escuchar'));
+      await t.pumpAndSettle();
+      expect((voz.rival, voz.pista), (Rival.bruno, Pista.trap));
+
+      String? datos;
+      Perfil(guardar: (d) async => datos = d)
+        ..rival = perfil.rival
+        ..pista = perfil.pista;
+      final otro = Perfil(datos: datos);
+      expect((otro.rival, otro.pista), (Rival.bruno, Pista.trap));
     });
 
     testWidgets('sin reconocimiento de voz queda el texto', (t) async {

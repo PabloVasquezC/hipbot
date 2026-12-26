@@ -8,18 +8,29 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'pistas.dart';
+import 'rapeo.dart';
+import 'rivales.dart';
 import 'voz.dart';
 
 Voz crearVoz() => VozNativa();
 
+/// La pista va por debajo de la voz, y no cambia de volumen en la batalla.
+const _nivelPista = 0.45;
+
 class VozNativa implements Voz {
   final _oido = SpeechToText();
   final _boca = FlutterTts();
-  final _reproductor = AudioPlayer();
-  final _reloj = Stopwatch();
+  final _tocadiscos = AudioPlayer();
+  final _cantante = AudioPlayer();
+  final _estudio = Estudio();
   Future<void>? _bocaLista;
-  Future<void>? _baseLista;
-  var _quiereBase = false;
+  Future<void>? _sonidoListo;
+  Pista? _suena;
+  Pista? _pedida;
+
+  /// Se completa al callar al rival a mitad de un verso.
+  Completer<void>? _corte;
 
   /// El verso que se está escuchando.
   Completer<String?>? _verso;
@@ -38,62 +49,116 @@ class VozNativa implements Voz {
   @override
   bool get puedeEscuchar => true;
 
-  // La base
+  // La pista
 
-  Future<void> _prepararBase() async {
-    // La base comparte el audio con el micrófono y con la voz del bot.
-    await _reproductor.setAudioContext(
-      AudioContext(
-        android: const AudioContextAndroid(
-          audioFocus: AndroidAudioFocus.none,
-          usageType: AndroidUsageType.game,
-        ),
-        iOS: AudioContextIOS(
-          category: AVAudioSessionCategory.playAndRecord,
-          options: const {
-            AVAudioSessionOptions.mixWithOthers,
-            AVAudioSessionOptions.defaultToSpeaker,
-            AVAudioSessionOptions.allowBluetooth,
-          },
-        ),
+  Future<void> _prepararSonido() async {
+    // La pista comparte el audio con el micrófono y con la voz del rival.
+    final contexto = AudioContext(
+      android: const AudioContextAndroid(
+        audioFocus: AndroidAudioFocus.none,
+        usageType: AndroidUsageType.game,
+      ),
+      iOS: AudioContextIOS(
+        category: AVAudioSessionCategory.playAndRecord,
+        options: const {
+          AVAudioSessionOptions.mixWithOthers,
+          AVAudioSessionOptions.defaultToSpeaker,
+          AVAudioSessionOptions.allowBluetooth,
+        },
       ),
     );
-    await _reproductor.setReleaseMode(ReleaseMode.loop);
-    await _reproductor.setSource(AssetSource('sonido/base.wav'));
+    await _tocadiscos.setAudioContext(contexto);
+    await _cantante.setAudioContext(contexto);
+    await _tocadiscos.setReleaseMode(ReleaseMode.loop);
+    await _cantante.setReleaseMode(ReleaseMode.stop);
+    await _tocadiscos.setVolume(_nivelPista);
   }
 
   @override
-  Future<void> sonarBase() async {
-    _quiereBase = true;
+  Future<void> sonarPista(Pista pista) async {
+    _pedida = pista;
     try {
-      await (_baseLista ??= _prepararBase());
-      if (!_quiereBase || _reloj.isRunning) return;
-      _reloj
-        ..reset()
-        ..start();
-      await _reproductor.resume();
+      await (_sonidoListo ??= _prepararSonido());
+      if (_pedida != pista || _suena == pista) return;
+      _suena = pista;
+      await _tocadiscos.play(AssetSource(pista.archivo));
+      if (_pedida == null) await _tocadiscos.stop();
     } catch (e) {
-      debugPrint('La base no pudo sonar: $e');
-      _baseLista = null;
-      _reloj.stop();
+      debugPrint('La pista no pudo sonar: $e');
+      _sonidoListo = _suena = null;
     }
   }
 
   @override
-  void pararBase() {
-    _quiereBase = false;
-    _reloj.stop();
-    unawaited(_reproductor.stop());
+  void pararPista() {
+    _pedida = _suena = null;
+    unawaited(_tocadiscos.stop());
+  }
+
+  /// Cuánto falta para el compás siguiente, o cero si la pista está callada.
+  Future<double> _faltan() async {
+    final pista = _suena;
+    final avance = await _tocadiscos.getCurrentPosition();
+    if (pista == null || avance == null) return 0;
+    return pista.compas - avance.inMicroseconds / 1e6 % pista.compas;
   }
 
   @override
-  void volumenBase(Volumen volumen) =>
-      unawaited(_reproductor.setVolume(volumen.nivel));
+  Future<void> alCompas() async => _esperar(await _faltan());
+
+  /// Espera [segundos], o hasta que alguien mande callar.
+  Future<void> _esperar(double segundos) {
+    final corte = _corte ??= Completer<void>();
+    return Future.any([
+      corte.future,
+      Future<void>.delayed(Duration(microseconds: (segundos * 1e6).round())),
+    ]);
+  }
+
+  // La voz del rival
 
   @override
-  Duration? get avanceBase => _reloj.isRunning ? _reloj.elapsed : null;
-
-  // La voz del bot
+  Future<void> rapear(
+    List<String> versos,
+    Rival rival,
+    Pista pista, {
+    void Function()? alEmpezar,
+  }) async {
+    final corte = _corte ??= Completer<void>();
+    try {
+      await (_sonidoListo ??= _prepararSonido());
+      for (final verso in versos) {
+        unawaited(_estudio.adelantar(verso, rival));
+      }
+      final todo = Float32List(
+        ((versos.length * pista.compas + adelanto + 0.7) * hzVoz).ceil(),
+      );
+      for (final (i, verso) in versos.indexed) {
+        final onda = await _estudio.grabar(verso, rival, pista);
+        if (corte.isCompleted) return;
+        final desde = (i * pista.compas * hzVoz).round();
+        for (var j = 0; j < onda.length && desde + j < todo.length; j++) {
+          todo[desde + j] += onda[j];
+        }
+      }
+      await _cantante.setSource(
+        BytesSource(enWav(todo), mimeType: 'audio/wav'),
+      );
+      if (corte.isCompleted) return;
+      var espera = _suena == pista ? await _faltan() - adelanto : 0.0;
+      if (espera < 0) espera += pista.compas;
+      await _esperar(espera);
+      if (corte.isCompleted) return;
+      await _cantante.resume();
+      alEmpezar?.call();
+      await _esperar(adelanto + versos.length * pista.compas - 0.1);
+    } catch (e) {
+      debugPrint('El rival no pudo rapear: $e');
+      if (corte.isCompleted) return;
+      alEmpezar?.call();
+      await decir(versos.join('. '));
+    }
+  }
 
   Future<void> _prepararBoca() async {
     if (_esIphone) {
@@ -124,12 +189,11 @@ class VozNativa implements Voz {
   }
 
   @override
-  Future<void> decir(String texto, {bool rapeando = true}) async {
+  Future<void> decir(String texto) async {
     try {
       await (_bocaLista ??= _prepararBoca());
-      await _boca.setPitch(rapeando ? 0.8 : 1);
       // En los teléfonos 0.5 es la velocidad normal.
-      await _boca.setSpeechRate(rapeando ? 0.56 : 0.48);
+      await _boca.setSpeechRate(0.48);
       await _boca.speak(texto).timeout(topeAlDecir(texto));
     } catch (e) {
       debugPrint('El bot no pudo hablar: $e');
@@ -143,6 +207,7 @@ class VozNativa implements Voz {
     void Function(String parcial) alOir, {
     int lineas = 1,
   }) async {
+    _estudio.despertar();
     final verso = _verso = Completer<String?>();
     _oidoHasta = '';
     _falla = null;
@@ -254,6 +319,9 @@ class VozNativa implements Voz {
 
   @override
   void callar() {
+    _corte?.complete();
+    _corte = null;
+    unawaited(_cantante.stop());
     unawaited(_boca.stop());
     if (_verso == null) return;
     _oidoHasta = '';

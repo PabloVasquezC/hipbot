@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cerebro/fonetica.dart';
 import '../etapas/etapas.dart';
+import '../voz/pistas.dart';
+import '../voz/rivales.dart';
 
 /// Una rima que el usuario quiso conservar, suya o del bot.
 @immutable
@@ -63,10 +65,16 @@ class Perfil extends ChangeNotifier {
   final _lecciones = <String>{};
   final _etapas = <String, int>{};
   final _rimas = <RimaGuardada>[];
+  Rival _rival = Rival.hipbot;
+  Pista _pista = Pista.boombap;
 
   /// Nombre de MC, o vacío si todavía no eligió uno.
   String get nombre => _nombre;
   int get batallas => _batallas;
+
+  /// Contra quién y sobre qué pista batalló la última vez.
+  Rival get rival => _rival;
+  Pista get pista => _pista;
   int get versos => _versos;
 
   /// Cuántos versos cerró con cada tipo de palabra.
@@ -93,6 +101,16 @@ class Perfil extends ChangeNotifier {
 
   set nombre(String valor) {
     _nombre = valor.trim();
+    _cambio();
+  }
+
+  set rival(Rival valor) {
+    _rival = valor;
+    _cambio();
+  }
+
+  set pista(Pista valor) {
+    _pista = valor;
     _cambio();
   }
 
@@ -149,6 +167,8 @@ class Perfil extends ChangeNotifier {
     _lecciones.clear();
     _etapas.clear();
     _rimas.clear();
+    _rival = Rival.hipbot;
+    _pista = Pista.boombap;
   }
 
   void _leer(Map<String, dynamic> d) {
@@ -161,6 +181,8 @@ class Perfil extends ChangeNotifier {
     _lecciones.addAll((d['lecciones'] as List).cast<String>());
     // Los perfiles anteriores a la versión 1.4.0 no traen etapas.
     _etapas.addAll((d['etapas'] as Map? ?? const {}).cast<String, int>());
+    _rival = Rival.values.asNameMap()[d['rival']] ?? _rival;
+    _pista = Pista.values.asNameMap()[d['pista']] ?? _pista;
     for (final r in d['rimas'] as List) {
       _rimas.add(
         RimaGuardada(r['texto'] as String, delBot: r['delBot'] as bool),
@@ -182,6 +204,8 @@ class Perfil extends ChangeNotifier {
             },
             'lecciones': _lecciones.toList(),
             'etapas': _etapas,
+            'rival': _rival.name,
+            'pista': _pista.name,
             'rimas': [
               for (final r in _rimas) {'texto': r.texto, 'delBot': r.delBot},
             ],
