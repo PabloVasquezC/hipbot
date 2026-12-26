@@ -24,8 +24,8 @@ class Aprende extends StatelessWidget {
             Text('Aprende', style: titular(c.tinta, 28)),
             const SizedBox(height: 8),
             Text(
-              'Los recursos que usan los MC, con ejemplos y espacio para '
-              'practicar.',
+              'Recursos literarios y estructuras poéticas, con ejemplos y '
+              'espacio para practicar.',
               style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
             ),
             const SizedBox(height: 16),

@@ -2,21 +2,30 @@
 /// que usa el bot para rimar.
 library;
 
+import 'estrofa.dart';
 import 'fonetica.dart';
 import 'pares.dart';
 
+export 'fonetica.dart' show Tildar;
+
 class Revision {
-  const Revision(this.logrado, this.mensaje, {this.lineas = const []});
+  const Revision(
+    this.logrado,
+    this.mensaje, {
+    this.lineas = const [],
+    this.estrofa = const [],
+  });
 
   final bool logrado;
   final String mensaje;
 
   /// Lo que escribió el usuario, con las sílabas que riman.
   final List<(String, List<Tramo>)> lineas;
+
+  /// Lo mismo cuando escribió una estrofa completa.
+  final List<VersoDeEstrofa> estrofa;
 }
 
-/// Repone la tilde de una palabra escrita sin ella.
-typedef Tildar = String Function(String palabra);
 typedef Revisar = Revision Function(List<String> textos, Tildar tildar);
 
 const _falta = Revision(false, 'Completa el texto para revisarlo.');
@@ -135,13 +144,13 @@ Revision revisarMetrica(List<String> textos, Tildar tildar) {
 }
 
 /// Las letras de un texto en orden alfabético. La ñ cuenta como otra letra.
-List<String> _letras(String texto) =>
-    palabras(texto)
-        .join()
-        .split('')
-        .map((l) => l == 'ñ' ? l : sinMarcas(l))
-        .toList()
-      ..sort();
+List<String> _letras(String texto) => _enOrden(texto)..sort();
+
+/// Las letras tal como están escritas, sin tildes ni espacios.
+List<String> _enOrden(String texto) => [
+  for (final l in palabras(texto).join().split(''))
+    if (l.isNotEmpty) l == 'ñ' ? l : sinMarcas(l),
+];
 
 Revision revisarAnagrama(List<String> textos, Tildar _) {
   final a = _letras(textos[0]), b = _letras(textos[1]);
@@ -170,6 +179,18 @@ Revision revisarAnagrama(List<String> textos, Tildar _) {
       if (sobranB.isNotEmpty) 'Solo en el segundo: ${sobranB.join(', ')}.',
     ].join(' '),
   );
+}
+
+Revision revisarPalindromo(List<String> textos, Tildar _) {
+  final letras = _enOrden(textos[0]);
+  if (letras.isEmpty) return _falta;
+  if (letras.length < 3) {
+    return const Revision(false, 'Prueba con algo de tres letras o más.');
+  }
+  final reves = letras.reversed.join();
+  return letras.join() == reves
+      ? Revision(true, 'Es un palíndromo: al revés también dice «$reves».')
+      : Revision(false, 'Al revés dice «$reves». Tiene que quedar igual.');
 }
 
 /// Los sonidos de una frase dicha de corrido y dónde empieza cada palabra.
@@ -224,4 +245,69 @@ Revision revisarCalambur(List<String> textos, Tildar _) {
     true,
     'Es un calambur: suena igual y dice otra cosa al cortarlo distinto.',
   );
+}
+
+/// Lee una estrofa libre y dice qué versos riman.
+Revision revisarEsquema(List<String> textos, Tildar tildar) {
+  final versos = separarVersos(textos[0]);
+  if (versos.isEmpty) return _falta;
+  if (versos.length < 2) {
+    return const Revision(
+      false,
+      'Escribe al menos dos versos, cada uno en su renglón.',
+    );
+  }
+  final esquema = detectarEsquema(versos, tildar);
+  final estrofa = medirEstrofa(versos, esquema, tildar);
+  final sueltos = esquema.split('').every((l) => l == '-');
+  return Revision(
+    !sueltos,
+    sueltos
+        ? 'Ningún verso rima todavía. El guion marca los que quedan sueltos.'
+        : 'Tu esquema es ${esquema.toUpperCase()}. A la derecha va cuánto mide '
+              'cada verso.',
+    estrofa: estrofa,
+  );
+}
+
+Revision revisarPareado(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.pareado, t, tildar);
+Revision revisarCuarteta(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.cuarteta, t, tildar);
+Revision revisarQuintilla(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.quintilla, t, tildar);
+Revision revisarSextilla(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.sextilla, t, tildar);
+Revision revisarDecima(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.decima, t, tildar);
+Revision revisarCopla(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.copla, t, tildar);
+Revision revisarSeguidilla(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.seguidilla, t, tildar);
+Revision revisarRomance(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.romance, t, tildar);
+Revision revisarHaiku(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.haiku, t, tildar);
+Revision revisarCuarteto(List<String> t, Tildar tildar) =>
+    _revisarForma(Forma.cuarteto, t, tildar);
+
+Revision _revisarForma(Forma forma, List<String> textos, Tildar tildar) {
+  final versos = separarVersos(textos[0]);
+  if (versos.isEmpty) return _falta;
+  final (esquema, problemas) = forma.revisar(versos, tildar);
+  return Revision(
+    problemas.isEmpty,
+    problemas.isEmpty ? forma.logro : _resumir(problemas),
+    estrofa: medirEstrofa(versos, esquema, tildar, medidas: forma.medidas),
+  );
+}
+
+/// Los primeros problemas: con más, no se sabe por dónde empezar.
+String _resumir(List<String> problemas) {
+  final resto = problemas.length - 3;
+  return [
+    ...problemas.take(3),
+    if (resto > 0)
+      resto == 1 ? 'Y queda 1 detalle más.' : 'Y quedan $resto detalles más.',
+  ].join('\n');
 }

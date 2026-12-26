@@ -3,83 +3,11 @@
 library;
 
 import '../cerebro/taller.dart';
+import 'estructuras.dart';
+import 'mas_recursos.dart';
+import 'modelo.dart';
 
-enum Grupo {
-  sonido('Sonido y ritmo'),
-  palabras('Juegos de palabras'),
-  ideas('Ideas que golpean');
-
-  const Grupo(this.titulo);
-
-  final String titulo;
-}
-
-class Ejemplo {
-  const Ejemplo(this.texto, this.nota, {this.origen, this.pareado = false});
-
-  /// Lo que va entre asteriscos se destaca en pantalla.
-  final String texto;
-
-  /// Por qué el ejemplo funciona.
-  final String nota;
-
-  /// Lo destacado rima entre sí: cada sílaba se pinta igual que su pareja,
-  /// contando desde el final de cada trozo.
-  final bool pareado;
-
-  /// De quién es, si no se escribió para la app.
-  final String? origen;
-}
-
-/// Un espacio para probar el recurso y que la app lo revise.
-class Taller {
-  const Taller({
-    required this.consigna,
-    required this.campos,
-    required this.revisar,
-  });
-
-  final String consigna;
-
-  /// Cada campo con un ejemplo de lo que se puede escribir.
-  final List<({String etiqueta, String ejemplo})> campos;
-  final Revisar revisar;
-}
-
-class Pregunta {
-  const Pregunta(this.texto, this.opciones, this.correcta, this.porque);
-
-  final String texto;
-  final List<String> opciones;
-  final int correcta;
-  final String porque;
-}
-
-class Leccion {
-  const Leccion({
-    required this.id,
-    required this.grupo,
-    required this.titulo,
-    required this.resumen,
-    required this.explicacion,
-    required this.ejemplos,
-    required this.consejo,
-    required this.preguntas,
-    this.taller,
-  });
-
-  final String id;
-  final Grupo grupo;
-  final String titulo;
-  final String resumen;
-  final String explicacion;
-  final List<Ejemplo> ejemplos;
-
-  /// Cómo usarlo en una batalla.
-  final String consejo;
-  final List<Pregunta> preguntas;
-  final Taller? taller;
-}
+export 'modelo.dart';
 
 const lecciones = <Leccion>[
   Leccion(
@@ -704,4 +632,6 @@ const lecciones = <Leccion>[
       ),
     ],
   ),
+  ...masRecursos,
+  ...estructuras,
 ];

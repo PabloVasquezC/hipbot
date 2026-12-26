@@ -3,6 +3,9 @@
 /// Usa pronunciación latinoamericana: z y c suenan como s, ll como y, v como b.
 library;
 
+/// Repone la tilde de una palabra escrita sin ella.
+typedef Tildar = String Function(String palabra);
+
 const _tildes = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u'};
 
 /// Palabras del rap que no se leen como se escriben en español.
@@ -350,11 +353,15 @@ int vocalesEnComun(String lineaA, String lineaB) {
 }
 
 /// Sílabas métricas: une vocales entre palabras y ajusta por el acento final.
-int metrica(String linea) {
+int metrica(String linea) => rangoMetrico(linea).$1;
+
+/// Lo que mide una línea si se hacen todas las sinalefas, y si no se hace
+/// ninguna. Quien recita puede separar las vocales para que el verso calce.
+(int, int) rangoMetrico(String linea) {
   final ps = palabras(linea);
   final sonidos = ps.map(analizar).toList();
-  if (sonidos.isEmpty) return 0;
-  var total = 0;
+  if (sonidos.isEmpty) return (0, 0);
+  var total = 0, sinalefas = 0;
   for (var i = 0; i < sonidos.length; i++) {
     total += sonidos[i].silabas.length;
     if (i == 0) continue;
@@ -369,15 +376,16 @@ int metrica(String linea) {
         previa.last.vocal &&
         esta.isNotEmpty &&
         esta.first.vocal) {
-      total--; // sinalefa
+      sinalefas++;
     }
   }
-  return switch (sonidos.last.acentuacion) {
+  total = switch (sonidos.last.acentuacion) {
     Acentuacion.aguda => total + 1,
     Acentuacion.llana => total,
     Acentuacion.esdrujula => total - 1,
     Acentuacion.sobresdrujula => total - 2,
   };
+  return (total - sinalefas, total);
 }
 
 /// Desde qué letra suena la rima, para destacarla en pantalla.

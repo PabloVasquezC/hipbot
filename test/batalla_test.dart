@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hipbot/aprende/lecciones.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
 import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
@@ -217,7 +218,10 @@ void main() {
     expect(perfil.aprendio('calambur'), isTrue);
 
     await responder('Volver a las lecciones');
-    expect(find.text('1 de 13 lecciones aprobadas'), findsOneWidget);
+    expect(
+      find.text('1 de ${lecciones.length} lecciones aprobadas'),
+      findsOneWidget,
+    );
   });
 
   group('batalla hablada', () {
