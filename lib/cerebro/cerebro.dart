@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:math';
 
+import 'estrofa.dart';
 import 'fonetica.dart';
 import 'pares.dart';
 import 'recursos.dart';
@@ -33,23 +34,22 @@ const _vacias = {
 class Respuesta {
   const Respuesta({
     required this.texto,
+    this.molde,
     this.palabraFinal,
     this.palabraUsuario,
     this.rima,
-    this.paresUsuario = const [],
-    this.pares = const [],
     this.crisis = false,
   });
 
   /// El verso que rima con el usuario.
   final String texto;
+
+  /// La frase con hueco de la que salió [texto], si no es un remate.
+  final String? molde;
   final String? palabraFinal;
   final String? palabraUsuario;
   final TipoRima? rima;
 
-  /// Las sílabas que riman, en la línea del usuario y en [texto].
-  final List<Tramo> paresUsuario;
-  final List<Tramo> pares;
   final bool crisis;
 
   /// La clase de acento que comparten las dos palabras, o null si no coincide.
@@ -59,6 +59,19 @@ class Respuesta {
     final a = analizar(mia).acentuacion;
     return a == analizar(suya).acentuacion ? a : null;
   }
+}
+
+/// La respuesta del bot a un turno completo.
+class Contestacion {
+  const Contestacion(this.versos, [this.colores = const []]);
+
+  final List<Respuesta> versos;
+
+  /// Las sílabas pintadas de las líneas del usuario y, a continuación, de
+  /// [versos].
+  final List<List<Tramo>> colores;
+
+  bool get crisis => versos.first.crisis;
 }
 
 class Cerebro {
@@ -143,15 +156,82 @@ class Cerebro {
         texto: 'con «${lectura.palabraFinal}» me ganaste, no encuentro la rima',
       );
     }
-    final (paresUsuario, pares) = parear(texto, mejor.texto, tildar: tildar);
     return Respuesta(
       texto: mejor.texto,
+      molde: mejor.molde,
       palabraFinal: mejor.palabraFinal,
       palabraUsuario: lectura.palabraFinal,
       rima: mejor.rima,
-      paresUsuario: paresUsuario,
-      pares: pares,
     );
+  }
+
+  /// Contesta un turno de varias [lineas] con otras tantas, o con [largo] si
+  /// el formato lo fija. Cada respuesta rima con una línea del usuario.
+  Contestacion contestar(
+    List<String> lineas, [
+    List<Respuesta> historial = const [],
+    int? largo,
+  ]) {
+    final lecturas = [for (final l in lineas) leer(l)!];
+    if (lecturas.any((l) => l.crisis) || leer(lineas.join(' '))!.crisis) {
+      return const Contestacion([
+        Respuesta(texto: mensajeCrisis, crisis: true),
+      ]);
+    }
+    final total = largo ?? lineas.length;
+    final destinos = esquema([for (final l in lecturas) l.palabraFinal], total);
+    final dicho = [...historial], versos = <Respuesta>[];
+    for (final d in destinos) {
+      var verso = responder(lineas[d], dicho)!;
+      // Si una palabra no tiene rima, se sigue con la de otra línea.
+      for (final otra in lineas.reversed) {
+        if (verso.rima != null) break;
+        final intento = responder(otra, dicho)!;
+        if (intento.rima != null) verso = intento;
+      }
+      versos.add(verso);
+      dicho.add(verso);
+      // Sin ninguna rima posible, el bot lo reconoce una sola vez.
+      if (verso.rima == null) break;
+    }
+    return Contestacion(versos, _pintar(lineas, lecturas, versos));
+  }
+
+  /// Los colores de cada línea: los versos que riman entre sí los comparten.
+  List<List<Tramo>> _pintar(
+    List<String> lineas,
+    List<Lectura> lecturas,
+    List<Respuesta> versos,
+  ) {
+    // Cada rima distinta empieza en otro color.
+    final rimas = <String>[];
+    int grupo(String palabra) {
+      final clave = analizar(palabra).asonante;
+      if (!rimas.contains(clave)) rimas.add(clave);
+      return rimas.indexOf(clave);
+    }
+
+    List<Tramo> correr(List<Tramo> tramos, String palabra) => [
+      for (final t in tramos)
+        (inicio: t.inicio, fin: t.fin, par: t.par + 2 * grupo(palabra)),
+    ];
+
+    final usuario = [for (final _ in lineas) const <Tramo>[]];
+    final bot = <List<Tramo>>[];
+    for (final v in versos) {
+      var mios = const <Tramo>[];
+      for (final (i, l) in lecturas.indexed) {
+        if (v.palabraUsuario != l.palabraFinal) continue;
+        final (a, b) = parear(lineas[i], v.texto, tildar: tildar);
+        if (a.length > usuario[i].length) usuario[i] = a;
+        if (b.length > mios.length) mios = b;
+      }
+      bot.add(correr(mios, v.palabraUsuario ?? ''));
+    }
+    return [
+      for (final (i, l) in lecturas.indexed) correr(usuario[i], l.palabraFinal),
+      ...bot,
+    ];
   }
 
   /// Puntos que se pierden si las palabras no llevan el mismo acento: a una
@@ -178,6 +258,8 @@ class Cerebro {
       for (final h in historial.reversed.take(8)) h.palabraFinal,
     };
 
+    final moldes = {for (final h in historial.reversed.take(8)) h.molde};
+
     final propuestas = <(Propuesta, double)>[];
     for (final recurso in recursos) {
       for (final p in recurso.proponer(lectura, _saber)) {
@@ -187,6 +269,7 @@ class Cerebro {
         puntos -= _desajuste(lectura.sonido, analizar(mia));
         if (usados.contains(p.texto)) puntos -= 80;
         if (finales.contains(mia)) puntos -= 25;
+        if (p.molde != null && moldes.contains(p.molde)) puntos -= 20;
         // «Mando» y «comando» riman, pero suena a repetir la palabra.
         if (mia.endsWith(suya) || suya.endsWith(mia)) puntos -= 20;
         propuestas.add((p, puntos));

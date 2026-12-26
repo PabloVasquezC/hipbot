@@ -4,19 +4,23 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/cerebro.dart';
-import '../cerebro/fonetica.dart';
+import '../cerebro/estrofa.dart';
+import '../cerebro/pares.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/voz.dart';
 import '../widgets/robot.dart';
 import '../widgets/verso.dart';
 
-/// Un turno: lo que escribió el usuario y lo que contestó el bot.
+/// Un turno: lo que tiró el usuario y lo que contestó el bot.
 class Turno {
-  Turno(this.linea);
+  Turno(this.lineas);
 
-  final String linea;
-  Respuesta? respuesta;
+  final List<String> lineas;
+  Contestacion? respuesta;
+
+  /// Ya cuenta como pasada. Una crisis no cuenta.
+  var jugado = false;
 }
 
 const _ejemplos = [
@@ -62,6 +66,10 @@ class _BatallaState extends State<Batalla> {
   /// Todo lo que dijo el bot, incluidas las rimas que el usuario cambió.
   final _dicho = <Respuesta>[];
   var _turnos = <Turno>[];
+  var _formato = Formato.libre;
+
+  /// Cuántas veces tira cada uno. En el formato libre no hay final.
+  var _pasadas = 2;
   Timer? _reloj;
   var _hablando = false;
 
@@ -96,6 +104,14 @@ class _BatallaState extends State<Batalla> {
     if (anterior.activa && !widget.activa) _silencio();
   }
 
+  /// Las pasadas completas y la que se está contestando.
+  int get _tiradas =>
+      _turnos.where((t) => t.jugado || t.respuesta == null).length;
+
+  bool get _terminada =>
+      _formato != Formato.libre &&
+      _turnos.where((t) => t.jugado).length >= _pasadas;
+
   bool get _pensando => _turnos.isNotEmpty && _turnos.last.respuesta == null;
 
   @override
@@ -114,7 +130,23 @@ class _BatallaState extends State<Batalla> {
 
   void _enviar(String texto) {
     if (_pensando) return;
-    if (palabras(texto).isEmpty) {
+    var lineas = lineasDe(texto);
+    if (lineas.isEmpty) {
+      _foco.requestFocus();
+      return;
+    }
+    final pedidas = _formato.lineas;
+    // Quien escribe todo de corrido no puso renglones: se separan solos.
+    if (pedidas == null || lineas.length == 1) {
+      lineas = partirVersos(texto, lineas: pedidas);
+    }
+    if (pedidas != null && lineas.length != pedidas) {
+      final faltan = pedidas - lineas.length;
+      setState(
+        () => _aviso =
+            'El ${_formato.nombre} es de $pedidas líneas: te '
+            '${faltan > 0 ? _contar('falta', faltan) : _contar('sobra', -faltan)}.',
+      );
       _foco.requestFocus();
       return;
     }
@@ -123,10 +155,13 @@ class _BatallaState extends State<Batalla> {
     _foco.requestFocus();
     setState(() {
       _aviso = null;
-      _turnos.add(Turno(texto.trim()));
+      _turnos.add(Turno(lineas));
     });
     _contestar(_turnos.last, nuevo: true);
   }
+
+  static String _contar(String verbo, int n) =>
+      n == 1 ? '$verbo 1' : '${verbo}n $n';
 
   void _otraRima() {
     _interrumpir();
@@ -198,45 +233,50 @@ class _BatallaState extends State<Batalla> {
     try {
       verso = await _voz.escuchar((parcial) {
         if (ronda == _ronda) setState(() => _oido = parcial);
-      });
+      }, lineas: _formato.lineas ?? 1);
     } on FallaDeVoz catch (e) {
       if (ronda == _ronda) _silencio(e.falla.mensaje);
       return;
     }
     if (ronda != _ronda) return;
-    if (verso == null || palabras(verso).isEmpty) {
+    final lineas = partirVersos(verso ?? '', lineas: _formato.lineas);
+    if (lineas.isEmpty) {
       return _silencio('No te escuché. Toca el micrófono para seguir.');
     }
     setState(() {
       _fase = Fase.respondiendo;
-      _turnos.add(Turno(verso!.trim()));
+      _turnos.add(Turno(lineas));
     });
     _voz.volumenBase(Volumen.bot);
     _contestar(_turnos.last, nuevo: true);
   }
 
   /// El bot dice su respuesta, entrando con la base si está sonando.
-  Future<void> _decir(Respuesta respuesta) async {
+  Future<void> _decir(Contestacion respuesta) async {
     final ronda = _ronda;
     _voz.volumenBase(Volumen.bot);
-    await alGolpe(_voz);
-    if (ronda != _ronda) return;
-    setState(() => _hablando = true);
-    await _voz.decir(respuesta.texto);
-    if (ronda != _ronda) return;
-    setState(() => _hablando = false);
+    for (final verso in respuesta.versos) {
+      await alGolpe(_voz);
+      if (ronda != _ronda) return;
+      setState(() => _hablando = true);
+      await _voz.decir(verso.texto);
+      if (ronda != _ronda) return;
+      setState(() => _hablando = false);
+    }
     _voz.volumenBase(Volumen.libre);
   }
 
   /// Dice la respuesta y le devuelve el turno al usuario.
-  Future<void> _seguirHablando(Respuesta respuesta) async {
+  Future<void> _seguirHablando(Contestacion respuesta) async {
     if (respuesta.crisis) {
       _silencio();
-      return _voz.decir(respuesta.texto, rapeando: false);
+      return _voz.decir(respuesta.versos.first.texto, rapeando: false);
     }
     final ronda = _ronda;
     await _decir(respuesta);
-    if (ronda == _ronda) await _escuchar();
+    if (ronda != _ronda) return;
+    if (_terminada) return _silencio();
+    await _escuchar();
   }
 
   void _contestar(Turno turno, {bool nuevo = false}) {
@@ -244,14 +284,22 @@ class _BatallaState extends State<Batalla> {
     _reloj?.cancel();
     // Una pausa corta para que se sienta como un turno de batalla.
     _reloj = Timer(const Duration(milliseconds: 500), () {
-      final respuesta = widget.cerebro.responder(turno.linea, _dicho)!;
-      _dicho.add(respuesta);
+      final cerebro = widget.cerebro;
+      final respuesta = cerebro.contestar(
+        turno.lineas,
+        _dicho,
+        _formato.lineas,
+      );
+      _dicho.addAll(respuesta.versos);
       // Pedir otra rima no cuenta como otro verso, y una crisis no se anota.
       if (nuevo && !respuesta.crisis) {
-        widget.perfil.anotarVerso(
-          primero: _turnos.length == 1,
-          cierre: respuesta.palabraUsuario,
-        );
+        turno.jugado = true;
+        for (final (i, linea) in turno.lineas.indexed) {
+          widget.perfil.anotarVerso(
+            primero: i == 0 && _turnos.length == 1,
+            cierre: cerebro.leer(linea)?.palabraFinal,
+          );
+        }
       }
       setState(() {
         turno.respuesta = respuesta;
@@ -284,6 +332,7 @@ class _BatallaState extends State<Batalla> {
     _silencio();
     _reloj?.cancel();
     final anteriores = _turnos.where((t) => t.respuesta != null).toList();
+    final (formato, pasadas) = (_formato, _pasadas);
     setState(() {
       _turnos = [];
       _hablando = false;
@@ -299,7 +348,11 @@ class _BatallaState extends State<Batalla> {
             label: 'Deshacer',
             onPressed: () {
               _reloj?.cancel();
-              setState(() => _turnos = anteriores);
+              setState(() {
+                _turnos = anteriores;
+                _formato = formato;
+                _pasadas = pasadas;
+              });
             },
           ),
         ),
@@ -321,7 +374,9 @@ class _BatallaState extends State<Batalla> {
                   // Con el teclado abierto el robot se achica y deja leer.
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    height: caja.maxHeight < 480
+                    height:
+                        caja.maxHeight < 480 ||
+                            _turnos.any((t) => t.lineas.length > 1)
                         ? 72
                         : min(250, caja.maxHeight * 0.3),
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -329,7 +384,8 @@ class _BatallaState extends State<Batalla> {
                   ),
                   Expanded(child: _turnos.isEmpty ? _inicio(c) : _versos(c)),
                   if (_aviso case final aviso?)
-                    Padding(
+                    Container(
+                      alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
                       child: Semantics(
                         liveRegion: true,
@@ -339,7 +395,12 @@ class _BatallaState extends State<Batalla> {
                         ),
                       ),
                     ),
-                  if (_fase == Fase.texto) _entrada(c) else _turnoHablado(c),
+                  if (_fase != Fase.texto)
+                    _turnoHablado(c)
+                  else if (_terminada)
+                    _final(c)
+                  else
+                    _entrada(c),
                 ],
               ),
             ),
@@ -354,14 +415,24 @@ class _BatallaState extends State<Batalla> {
     child: Row(
       children: [
         Expanded(
-          child: Text(
-            'Hipbot',
-            style: TextStyle(
-              fontFamily: 'Bowlby One',
-              fontSize: 28,
-              height: 1.1,
-              color: c.tinta,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Hipbot',
+                style: TextStyle(
+                  fontFamily: 'Bowlby One',
+                  fontSize: 28,
+                  height: 1.1,
+                  color: c.tinta,
+                ),
+              ),
+              if (_formato != Formato.libre && _turnos.isNotEmpty)
+                Text(
+                  _marcador(),
+                  style: TextStyle(fontSize: 16, color: c.tinta),
+                ),
+            ],
           ),
         ),
         if (_turnos.isNotEmpty)
@@ -385,6 +456,67 @@ class _BatallaState extends State<Batalla> {
     ),
   );
 
+  /// Por ejemplo: «4x4, pasada 1 de 2».
+  String _marcador() {
+    final leToca = !_pensando && _fase != Fase.respondiendo;
+    final pasada = min(_pasadas, _tiradas + (leToca ? 1 : 0));
+    return '${_formato.nombre}, pasada $pasada de $_pasadas';
+  }
+
+  /// La invitación a rapear, según el formato elegido.
+  String _invitacion() {
+    final pedido = switch (_formato.lineas) {
+      null => 'rapea y te devuelvo las mismas líneas',
+      final n => 'rapea $n líneas y te devuelvo $n',
+    };
+    final nombre = widget.perfil.nombre;
+    return nombre.isEmpty ? pedido.replaceFirst('r', 'R') : '$nombre, $pedido';
+  }
+
+  /// Botones para elegir una de pocas opciones.
+  Widget _opciones<T>(
+    Colores c, {
+    String? titulo,
+    required Map<T, String> opciones,
+    required T elegida,
+    required ValueChanged<T> alElegir,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (titulo != null) ...[
+          Text(titulo, style: TextStyle(fontSize: 16, color: c.tinta)),
+          const SizedBox(height: 8),
+        ],
+        SegmentedButton<T>(
+          segments: [
+            for (final MapEntry(:key, :value) in opciones.entries)
+              ButtonSegment(value: key, label: Text(value)),
+          ],
+          selected: {elegida},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => setState(() {
+            _aviso = null;
+            alElegir(s.single);
+          }),
+          style: SegmentedButton.styleFrom(
+            foregroundColor: c.tinta,
+            selectedForegroundColor: c.fondo,
+            selectedBackgroundColor: c.tinta,
+            side: BorderSide(color: c.tinta, width: 2),
+            minimumSize: const Size(72, 48),
+            textStyle: const TextStyle(
+              fontFamily: 'Rubik',
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _inicio(Colores c) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
     child: Column(
@@ -393,10 +525,7 @@ class _BatallaState extends State<Batalla> {
         ListenableBuilder(
           listenable: widget.perfil,
           builder: (_, _) => Text(
-            widget.perfil.nombre.isEmpty
-                ? 'Rapea una línea y te la devuelvo rimada'
-                : '${widget.perfil.nombre}, rapea una línea y te la '
-                      'devuelvo rimada',
+            _invitacion(),
             style: TextStyle(
               fontFamily: 'Bowlby One',
               fontSize: 26,
@@ -406,6 +535,22 @@ class _BatallaState extends State<Batalla> {
           ),
         ),
         const SizedBox(height: 16),
+        _opciones(
+          c,
+          opciones: {for (final f in Formato.values) f: f.nombre},
+          elegida: _formato,
+          alElegir: (f) => _formato = f,
+        ),
+        if (_formato != Formato.libre)
+          _opciones(
+            c,
+            titulo: 'Pasadas: cuántas veces tira cada uno',
+            opciones: {
+              for (final n in {1, 2, 3, 4, _pasadas}) n: '$n',
+            },
+            elegida: _pasadas,
+            alElegir: (n) => _pasadas = n,
+          ),
         if (_voz.puedeEscuchar) ...[
           FilledButton.icon(
             onPressed: _rapear,
@@ -424,28 +569,30 @@ class _BatallaState extends State<Batalla> {
             'Hipbot en Chrome o Safari para hablar.',
             style: TextStyle(fontSize: 16, color: c.tinta),
           ),
-        const SizedBox(height: 20),
-        Text(
-          'O empieza con una de estas:',
-          style: TextStyle(fontSize: 16, color: c.tinta),
-        ),
-        const SizedBox(height: 8),
-        for (final ejemplo in _ejemplos)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton(
-              onPressed: () => _enviar(ejemplo),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: c.tinta,
-                side: BorderSide(color: c.tinta, width: 2),
-                minimumSize: const Size(48, 48),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: Text(ejemplo, style: const TextStyle(fontSize: 16)),
-            ),
+        if (_formato == Formato.libre) ...[
+          const SizedBox(height: 20),
+          Text(
+            'O empieza con una de estas:',
+            style: TextStyle(fontSize: 16, color: c.tinta),
           ),
+          const SizedBox(height: 8),
+          for (final ejemplo in _ejemplos)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton(
+                onPressed: () => _enviar(ejemplo),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.tinta,
+                  side: BorderSide(color: c.tinta, width: 2),
+                  minimumSize: const Size(48, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(ejemplo, style: const TextStyle(fontSize: 16)),
+              ),
+            ),
+        ],
       ],
     ),
   );
@@ -506,16 +653,21 @@ class _BatallaState extends State<Batalla> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    switch (_fase) {
-                      Fase.escuchando when _oido.isNotEmpty => _oido,
-                      Fase.escuchando => 'Te escucho, tira tu verso',
-                      Fase.entrada => 'Prepárate…',
-                      _ => 'Le toca a Hipbot',
-                    },
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 17, color: c.tinta),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 110),
+                    // Al revés, para que siempre se vea lo último que se oyó.
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Text(switch (_fase) {
+                        Fase.escuchando when _oido.isNotEmpty => _oido,
+                        Fase.escuchando => switch (_formato.lineas) {
+                          null => 'Te escucho, tira tu verso',
+                          final n => 'Te escucho, tira tus $n líneas',
+                        },
+                        Fase.entrada => 'Prepárate…',
+                        _ => 'Le toca a Hipbot',
+                      }, style: TextStyle(fontSize: 17, color: c.tinta)),
+                    ),
                   ),
                 ),
               ],
@@ -555,7 +707,54 @@ class _BatallaState extends State<Batalla> {
     );
   }
 
-  Widget _entrada(Colores c) => Padding(
+  /// Lo que se ve al completar las pasadas.
+  Widget _final(Colores c) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Se acabó el ${_formato.nombre}',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              color: c.tinta,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        FilledButton(
+          onPressed: () => setState(() => _pasadas++),
+          style: _relleno(c),
+          child: const Text('Otra pasada'),
+        ),
+      ],
+    ),
+  );
+
+  /// Cuántas líneas van escritas de las que pide el formato.
+  Widget _cuenta(Colores c, int pedidas) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: ListenableBuilder(
+        listenable: _campo,
+        builder: (_, _) => Text(
+          '${lineasDe(_campo.text).length} de $pedidas líneas',
+          style: TextStyle(fontSize: 16, color: c.tinta),
+        ),
+      ),
+    ),
+  );
+
+  Widget _entrada(Colores c) => Column(
+    children: [
+      if (_formato.lineas case final n?) _cuenta(c, n),
+      _campoDeVersos(c),
+    ],
+  );
+
+  Widget _campoDeVersos(Colores c) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -564,14 +763,22 @@ class _BatallaState extends State<Batalla> {
           child: TextField(
             controller: _campo,
             focusNode: _foco,
-            maxLength: 120,
+            // Al corregir, el aviso ya no dice la verdad.
+            onChanged: (_) {
+              if (_aviso != null) setState(() => _aviso = null);
+            },
+            maxLength: 120 * (_formato.lineas ?? 8),
+            minLines: 1,
+            maxLines: 4,
+            keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            textInputAction: TextInputAction.send,
-            onSubmitted: _enviar,
+            textInputAction: TextInputAction.newline,
             style: TextStyle(fontSize: 17, color: c.tinta),
             cursorColor: c.rima,
             decoration: InputDecoration(
-              hintText: 'Tira tu verso',
+              hintText: _formato == Formato.libre
+                  ? 'Tira tu verso'
+                  : 'Tira tus versos',
               hintStyle: TextStyle(color: c.tinta.withValues(alpha: 0.65)),
               counterText: '',
               filled: true,
@@ -632,7 +839,8 @@ class _TurnoVista extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Colores.de(context);
     final r = turno.respuesta;
-    final rima = r?.rima;
+    final rima = r != null && r.versos.any((v) => v.rima != null);
+    List<Tramo> colores(int i) => r?.colores.elementAtOrNull(i) ?? const [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -642,7 +850,10 @@ class _TurnoVista extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (r != null && !r.crisis)
-                _Guardar(RimaGuardada(turno.linea, delBot: false), perfil)
+                _Guardar(
+                  RimaGuardada(turno.lineas.join('\n'), delBot: false),
+                  perfil,
+                )
               else
                 const SizedBox(width: 48),
               Flexible(
@@ -656,15 +867,18 @@ class _TurnoVista extends StatelessWidget {
                     color: c.verso,
                     borderRadius: BorderRadius.circular(18),
                   ),
-                  child: Verso(
-                    turno.linea,
-                    estilo: TextStyle(
-                      fontSize: 17,
-                      height: 1.3,
-                      color: c.versoTexto,
-                    ),
-                    tramos: r?.paresUsuario ?? const [],
-                  ),
+                  child: _Estrofa([
+                    for (final (i, linea) in turno.lineas.indexed)
+                      Verso(
+                        linea,
+                        estilo: TextStyle(
+                          fontSize: 17,
+                          height: 1.3,
+                          color: c.versoTexto,
+                        ),
+                        tramos: colores(i),
+                      ),
+                  ]),
                 ),
               ),
             ],
@@ -698,7 +912,7 @@ class _TurnoVista extends StatelessWidget {
                           )
                         else if (r.crisis)
                           Text(
-                            r.texto,
+                            r.versos.first.texto,
                             style: TextStyle(
                               fontSize: 16,
                               height: 1.45,
@@ -706,23 +920,32 @@ class _TurnoVista extends StatelessWidget {
                             ),
                           )
                         else
-                          Verso(
-                            r.texto,
-                            estilo: TextStyle(
-                              fontFamily: 'Bowlby One',
-                              fontSize: 20,
-                              height: 1.25,
-                              color: c.tinta,
-                            ),
-                            tramos: r.pares,
-                          ),
+                          _Estrofa([
+                            for (final (i, verso) in r.versos.indexed)
+                              Verso(
+                                verso.texto,
+                                estilo: TextStyle(
+                                  fontFamily: 'Bowlby One',
+                                  fontSize: r.versos.length > 2 ? 17 : 20,
+                                  height: 1.25,
+                                  color: c.tinta,
+                                ),
+                                tramos: colores(turno.lineas.length + i),
+                              ),
+                          ]),
                       ],
                     ),
                   ),
                 ),
               ),
-              if (rima != null)
-                _Guardar(RimaGuardada(r!.texto, delBot: true), perfil)
+              if (rima)
+                _Guardar(
+                  RimaGuardada(
+                    [for (final v in r.versos) v.texto].join('\n'),
+                    delBot: true,
+                  ),
+                  perfil,
+                )
               else
                 const SizedBox(width: 48),
             ],
@@ -760,6 +983,22 @@ class _TurnoVista extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Los versos de un turno, uno debajo del otro. El espacio entre ellos los
+/// distingue de un verso largo que ocupa dos renglones.
+class _Estrofa extends StatelessWidget {
+  const _Estrofa(this.versos);
+
+  final List<Widget> versos;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    spacing: 8,
+    children: versos,
+  );
 }
 
 /// Marcador para guardar un verso en el perfil, o quitarlo.

@@ -3,6 +3,7 @@
 library;
 
 import 'estrofa.dart';
+import 'estructura.dart';
 import 'fonetica.dart';
 import 'pares.dart';
 
@@ -249,7 +250,7 @@ Revision revisarCalambur(List<String> textos, Tildar _) {
 
 /// Lee una estrofa libre y dice qué versos riman.
 Revision revisarEsquema(List<String> textos, Tildar tildar) {
-  final versos = separarVersos(textos[0]);
+  final versos = lineasDe(textos[0]);
   if (versos.isEmpty) return _falta;
   if (versos.length < 2) {
     return const Revision(
@@ -292,7 +293,7 @@ Revision revisarCuarteto(List<String> t, Tildar tildar) =>
     _revisarForma(Forma.cuarteto, t, tildar);
 
 Revision _revisarForma(Forma forma, List<String> textos, Tildar tildar) {
-  final versos = separarVersos(textos[0]);
+  final versos = lineasDe(textos[0]);
   if (versos.isEmpty) return _falta;
   final (esquema, problemas) = forma.revisar(versos, tildar);
   return Revision(

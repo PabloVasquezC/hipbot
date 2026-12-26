@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
 import '../cerebro/estrofa.dart';
+import '../cerebro/estructura.dart';
 import '../cerebro/pares.dart';
 import '../cerebro/taller.dart';
 import '../perfil/perfil.dart';
@@ -137,11 +138,11 @@ class _EjemploVista extends StatelessWidget {
     final pausas = <int>{};
     var versos = 0;
     for (final parte in ejemplo.texto.split('\n\n')) {
-      versos += separarVersos(parte).length;
+      versos += lineasDe(parte).length;
       pausas.add(versos);
     }
     return EstrofaVista(
-      medirEstrofa(separarVersos(ejemplo.texto), esquema, tildar),
+      medirEstrofa(lineasDe(ejemplo.texto), esquema, tildar),
       pausas: pausas,
     );
   }

@@ -1,284 +1,184 @@
-/// Estructuras poéticas: qué versos riman y cuánto miden.
+/// Los formatos de batalla y cómo se separa en versos lo que tira el usuario.
 library;
 
+import 'dart:math';
+
 import 'fonetica.dart';
-import 'pares.dart';
 
-/// Un verso dentro de su estrofa.
-class VersoDeEstrofa {
-  const VersoDeEstrofa(this.texto, this.letra, this.silabas, this.tramos);
+/// Cuántas líneas tira cada uno por turno.
+enum Formato {
+  /// Las que quiera el usuario: el bot contesta con las mismas.
+  libre('Libre', null),
+  cuatro('4x4', 4),
+  ocho('8x8', 8);
 
-  final String texto;
-
-  /// Los versos con la misma letra riman; el guion es un verso suelto.
-  final String letra;
-  final int silabas;
-
-  /// La rima, pintada igual en todos los versos de la misma letra.
-  final List<Tramo> tramos;
-}
-
-List<String> separarVersos(String texto) => [
-  for (final linea in texto.split('\n'))
-    if (palabras(linea).isNotEmpty) linea.trim(),
-];
-
-/// La última palabra que se pronuncia.
-String? _final(String verso, Tildar tildar) =>
-    palabras(verso)
-        .map(tildar)
-        .where((p) => analizar(p).vocales.isNotEmpty)
-        .lastOrNull;
-
-/// Letra a letra, qué versos riman entre sí: «abba». El guion es suelto.
-String detectarEsquema(List<String> versos, Tildar tildar) {
-  final finales = [for (final v in versos) _final(v, tildar)];
-  final grupo = List<int?>.filled(versos.length, null);
-  // Primero las consonantes: así una asonancia casual no les quita la pareja.
-  for (final tipos in [
-    {TipoRima.consonante},
-    {TipoRima.consonante, TipoRima.asonante},
-  ]) {
-    for (var i = 0; i < versos.length; i++) {
-      for (var j = 0; j < i; j++) {
-        final a = finales[i], b = finales[j];
-        if (grupo[i] != null || a == null || b == null) continue;
-        if (tipos.contains(tipoDeRima(a, b))) {
-          grupo[i] = grupo[j] ??= j;
-        }
-      }
-    }
-  }
-  final letras = <int, String>{};
-  return [
-    for (final g in grupo)
-      g == null
-          ? '-'
-          : letras.putIfAbsent(
-              g,
-              () => String.fromCharCode(97 + letras.length % 26),
-            ),
-  ].join();
-}
-
-/// Mide cada verso y pinta su rima según [esquema]. Si sobran versos, quedan
-/// sueltos. Con [medidas], un verso que calza separando vocales muestra la
-/// medida pedida.
-List<VersoDeEstrofa> medirEstrofa(
-  List<String> versos,
-  String esquema,
-  Tildar tildar, {
-  List<int> medidas = const [],
-}) {
-  final finales = [for (final v in versos) _final(v, tildar)];
-  String letra(int i) => i < esquema.length ? esquema[i] : '-';
-  // Un verso que debería rimar y no lo hace queda sin pintar.
-  bool rima(int i) =>
-      [
-        for (var j = 0; j < versos.length; j++)
-          if (j != i && letra(j) == letra(i)) j,
-      ].any((j) {
-        final a = finales[i], b = finales[j];
-        return a != null && b != null && tipoDeRima(a, b) != null;
-      });
-
-  return [
-    for (final (i, verso) in versos.indexed)
-      () {
-        final (minimo, maximo) = rangoMetrico(
-          palabras(verso).map(tildar).join(' '),
-        );
-        final pide = medidas.isEmpty ? minimo : medidas[i % medidas.length];
-        return VersoDeEstrofa(
-          verso,
-          letra(i),
-          pide >= minimo && pide <= maximo ? pide : minimo,
-          letra(i) == '-' || !rima(i)
-              ? const []
-              : _pintarRima(verso, letra(i).codeUnitAt(0) - 97, tildar),
-        );
-      }(),
-  ];
-}
-
-List<Tramo> _pintarRima(String verso, int par, Tildar tildar) {
-  final trozo = RegExp(
-    '[a-záéíóúüñ]+|[0-9]+',
-    caseSensitive: false,
-  ).allMatches(verso).lastOrNull;
-  final palabra = _final(verso, tildar);
-  if (trozo == null || palabra == null) return const [];
-  final corte = palabra.length == trozo[0]!.length ? inicioDeRima(palabra) : 0;
-  return [(inicio: trozo.start + corte, fin: trozo.end, par: par)];
-}
-
-/// Una estructura fija que se puede revisar.
-enum Forma {
-  pareado(
-    'El pareado',
-    ['aa'],
-    [],
-    'Es un pareado: dos versos seguidos que riman.',
-    asonante: true,
-  ),
-  cuarteta(
-    'La estrofa',
-    ['abba', 'abab'],
-    [8],
-    'Está completa: cuatro octosílabos con la rima en su lugar.',
-  ),
-  quintilla(
-    'La quintilla',
-    ['ababa', 'abbab', 'abaab', 'aabab', 'aabba'],
-    [8],
-    'Es una quintilla: cinco octosílabos con solo dos rimas.',
-  ),
-  sextilla(
-    'La sextilla',
-    ['-aabba', 'aabccb', 'ababab', 'abbccb', 'abcabc'],
-    [8],
-    'Es una sextilla: seis octosílabos con la rima en su lugar.',
-  ),
-  decima(
-    'La décima',
-    ['abbaaccddc'],
-    [8],
-    'Es una décima espinela: diez octosílabos con rima ABBAACCDDC.',
-  ),
-  copla(
-    'La copla',
-    ['-a-a'],
-    [8],
-    'Es una copla: cuatro octosílabos que riman en el 2 y el 4.',
-    asonante: true,
-  ),
-  seguidilla(
-    'La seguidilla',
-    ['-a-a'],
-    [7, 5],
-    'Es una seguidilla: 7, 5, 7 y 5 sílabas, con rima en los cortos.',
-    asonante: true,
-  ),
-  romance(
-    'El romance',
-    ['-a'],
-    [8],
-    'Es un romance: octosílabos con la misma asonancia en los pares.',
-    asonante: true,
-    seRepite: true,
-  ),
-  haiku('El haiku', ['---'], [5, 7, 5], 'Es un haiku: 5, 7 y 5 sílabas.'),
-  cuarteto(
-    'El cuarteto',
-    ['abba'],
-    [11],
-    'Es un cuarteto de soneto: cuatro endecasílabos con rima ABBA.',
-  );
-
-  const Forma(
-    this.nombre,
-    this.esquemas,
-    this.medidas,
-    this.logro, {
-    this.asonante = false,
-    this.seRepite = false,
-  });
+  const Formato(this.nombre, this.lineas);
 
   final String nombre;
+  final int? lineas;
+}
 
-  /// Los órdenes de rima que se aceptan.
-  final List<String> esquemas;
+/// Una línea más larga que esto, en sílabas, es en realidad más de un verso.
+const _versoLargo = 17;
 
-  /// Cuánto mide cada verso; se repite en ciclo. Vacío si da lo mismo.
-  final List<int> medidas;
-  final String logro;
+/// Y si las mitades quedan más cortas que esto, no vale la pena cortarla.
+const _versoCorto = 5;
 
-  /// Si basta con que coincidan las vocales.
-  final bool asonante;
+/// Palabras que nunca cierran un verso, sin tildes.
+const _enlaces = {
+  'a', 'al', 'ante', 'aunque', 'como', 'con', 'cuando', 'de', 'del', 'desde',
+  'donde', 'e', 'el', 'en', 'entre', 'es', 'esta', 'este', 'hasta', 'la',
+  'las', 'le', 'les', 'lo', 'los', 'me', 'mi', 'mis', 'muy', 'ni', 'no',
+  'nos', 'o', 'para', 'pero', 'por', 'porque', 'que', 'se', 'si', 'sin',
+  'son',
+  'soy',
+  'su',
+  'sus',
+  'tan',
+  'te',
+  'tu',
+  'tus',
+  'un',
+  'una',
+  'y',
+  'yo', //
+};
 
-  /// Si el esquema se repite cuantas veces se quiera.
-  final bool seRepite;
+/// Las líneas de [texto] tal como están escritas.
+List<String> lineasDe(String texto) => [
+  for (final l in texto.split('\n'))
+    if (palabras(l).isNotEmpty) l.trim(),
+];
 
-  /// El esquema que mejor calza y lo que falta corregir.
-  (String, List<String>) revisar(List<String> versos, Tildar tildar) {
-    final n = versos.length;
-    final cuantos = esquemas.first.length;
-    final opciones = seRepite
-        ? [
-            for (final e in esquemas)
-              List.filled(n ~/ e.length + 1, e).join().substring(0, n),
-          ]
-        : esquemas;
-    final problemas = <String>[
-      if (seRepite && (n < 4 || n.isOdd))
-        '$nombre lleva una cantidad par de versos, desde 4. Escribiste $n.'
-      else if (!seRepite && n != cuantos)
-        '$nombre lleva $cuantos versos y escribiste $n. Pon cada uno en su '
-            'renglón.',
-    ];
-
-    final finales = [for (final v in versos) _final(v, tildar)];
-    var mejor = opciones.first;
-    var rimas = _fallasDeRima(mejor, finales);
-    for (final e in opciones.skip(1)) {
-      final suyas = _fallasDeRima(e, finales);
-      if (suyas.length < rimas.length) (mejor, rimas) = (e, suyas);
+/// Separa [texto] en versos. Respeta los saltos de línea y corta lo que venga
+/// de corrido, como lo que se dicta. Con [lineas] intenta llegar a ese número.
+List<String> partirVersos(String texto, {int? lineas}) {
+  final trozos = lineasDe(texto);
+  if (lineas != null) {
+    // Una pausa en medio de un verso deja trozos de más: se unen los cortos.
+    while (trozos.length > lineas) {
+      var corte = 0, menor = 1 << 30;
+      for (var i = 0; i + 1 < trozos.length; i++) {
+        final largo = metrica(trozos[i]) + metrica(trozos[i + 1]);
+        if (largo < menor) (corte, menor) = (i, largo);
+      }
+      trozos[corte] = '${trozos[corte]} ${trozos.removeAt(corte + 1)}';
     }
-    problemas.addAll(rimas);
+  }
+  final largos = [for (final t in trozos) metrica(t)];
+  final partes = [for (final _ in trozos) 1];
+  double porVerso(int i) => largos[i] / partes[i];
+  while (trozos.isNotEmpty) {
+    final total = partes.reduce((a, b) => a + b);
+    if (lineas != null && total >= lineas) break;
+    var i = 0;
+    for (var j = 1; j < trozos.length; j++) {
+      if (porVerso(j) > porVerso(i)) i = j;
+    }
+    final seguir = lineas == null
+        ? porVerso(i) > _versoLargo
+        : largos[i] / (partes[i] + 1) >= _versoCorto;
+    if (!seguir) break;
+    partes[i]++;
+  }
+  return [for (final (i, t) in trozos.indexed) ..._cortar(t, partes[i])];
+}
 
-    if (medidas.isNotEmpty) {
-      for (final (i, verso) in versos.indexed) {
-        if (!seRepite && i >= cuantos) break;
-        final (minimo, maximo) = rangoMetrico(
-          palabras(verso).map(tildar).join(' '),
-        );
-        final pide = medidas[i % medidas.length];
-        if (pide < minimo || pide > maximo) {
-          problemas.add(
-            'El verso ${i + 1} mide $minimo y debería medir $pide.',
-          );
-        }
+/// Corta [texto] en [n] versos parejos, buscando que terminen en rima.
+List<String> _cortar(String texto, int n) {
+  final ps = texto.split(RegExp(r'\s+'));
+  if (n == 1 || ps.length < n) return [texto];
+
+  // Las sílabas que van hasta cada palabra.
+  final hasta = [0];
+  for (final p in ps) {
+    var silabas = 0;
+    for (final q in palabras(p)) {
+      silabas += analizar(q).silabas.length;
+    }
+    hasta.add(hasta.last + silabas);
+  }
+  final ideal = hasta.last / n;
+
+  final claves = [
+    for (final p in ps)
+      switch (palabras(p)) {
+        [..., final ultima] when !_enlaces.contains(sinMarcas(ultima)) =>
+          analizar(ultima).consonante,
+        _ => null,
+      },
+  ];
+  // Qué tan bien termina un verso en cada palabra.
+  double cierre(int i) {
+    var puntos = 0.0;
+    if (RegExp(r'[,.;:!?]$').hasMatch(ps[i])) puntos += 12;
+    final clave = claves[i];
+    if (clave == null) return puntos - 25;
+    for (var j = 0; j < ps.length; j++) {
+      final lejos = (hasta[j + 1] - hasta[i + 1]).abs();
+      if (j != i &&
+          claves[j] == clave &&
+          lejos > ideal / 2 &&
+          lejos < ideal * 2.6) {
+        return puntos + 15;
       }
     }
-    return (mejor, problemas);
+    return puntos;
   }
 
-  List<String> _fallasDeRima(String esquema, List<String?> finales) {
-    bool calzan(String? a, String? b) {
-      if (a == null || b == null || a == b) return false;
-      final tipo = tipoDeRima(a, b);
-      return tipo == TipoRima.consonante || (asonante && tipo != null);
-    }
+  final cierres = [for (var i = 0; i < ps.length; i++) cierre(i)];
 
-    final fallas = <String>[];
-    for (final letra in esquema.split('').toSet().difference({'-'})) {
-      final suyos = [
-        for (var i = 0; i < finales.length && i < esquema.length; i++)
-          if (esquema[i] == letra) i,
-      ];
-      if (suyos.length < 2) continue;
-      int parejas(int i) =>
-          suyos.where((j) => calzan(finales[i], finales[j])).length;
-      // El que más parejas tiene manda; los demás se comparan con él.
-      final guia = suyos.reduce((a, b) => parejas(b) > parejas(a) ? b : a);
-      final vistos = <String?, int>{};
-      for (final i in suyos) {
-        final repetido = vistos.putIfAbsent(finales[i], () => i);
-        if (repetido != i) {
-          fallas.add(
-            'Los versos ${repetido + 1} y ${i + 1} terminan en la misma '
-            'palabra, «${finales[i]}».',
-          );
-        } else if (i != guia &&
-            finales[i] != finales[guia] &&
-            !calzan(finales[i], finales[guia])) {
-          fallas.add(
-            'El verso ${i + 1} («${finales[i]}») debería rimar con el '
-            '${guia + 1} («${finales[guia]}»).',
-          );
-        }
+  // mejor[j]: puntos de cortar las primeras j palabras en k versos.
+  var mejor = [
+    0.0,
+    for (var i = 0; i < ps.length; i++) double.negativeInfinity,
+  ];
+  final cortes = <List<int>>[];
+  for (var k = 1; k <= n; k++) {
+    final nuevo = List.filled(ps.length + 1, double.negativeInfinity);
+    final desde = List.filled(ps.length + 1, 0);
+    for (var j = k; j <= ps.length; j++) {
+      for (var i = k - 1; i < j; i++) {
+        final desvio = hasta[j] - hasta[i] - ideal;
+        final puntos = mejor[i] - desvio * desvio + cierres[j - 1];
+        if (puntos <= nuevo[j]) continue;
+        nuevo[j] = puntos;
+        desde[j] = i;
       }
     }
-    return fallas;
+    mejor = nuevo;
+    cortes.add(desde);
   }
+  final versos = <String>[];
+  var fin = ps.length;
+  for (final desde in cortes.reversed) {
+    versos.add(ps.sublist(desde[fin], fin).join(' '));
+    fin = desde[fin];
+  }
+  return versos.reversed.toList();
+}
+
+/// A qué línea del usuario le rima cada una de las [largo] líneas del bot.
+///
+/// Se copia su esquema: si rimó AABB o ABAB, el bot también. Una línea suelta
+/// toma la rima de su vecina, para que en la respuesta nada quede sin pareja.
+List<int> esquema(List<String> finales, int largo) {
+  final n = finales.length;
+  bool riman(int a, int b) =>
+      finales[a] == finales[b] || tipoDeRima(finales[a], finales[b]) != null;
+  bool suelta(int i) =>
+      ![for (var j = 0; j < n; j++) j].any((j) => j != i && riman(i, j));
+
+  int destino(int i) {
+    if (n == 1 || !suelta(i)) return i;
+    final vecina = i.isOdd
+        ? i - 1
+        : i + 1 < n
+        ? i + 1
+        : i - 1;
+    // De dos sueltas manda la segunda, que es la que cierra.
+    return suelta(vecina) ? max(i, vecina) : vecina;
+  }
+
+  return [for (var i = 0; i < largo; i++) destino(min(i, n - 1))];
 }

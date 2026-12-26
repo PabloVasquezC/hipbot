@@ -11,6 +11,8 @@ internet.
 - **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. El marcador junto a
   cada verso lo guarda en el perfil.
   Con el micrófono la batalla es hablada: ver «Voz y base».
+  El bot contesta con las mismas líneas que tira el usuario. En los formatos 4x4 y 8x8
+  son 4 u 8 por turno, y la batalla termina al completar las pasadas elegidas.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
@@ -53,7 +55,9 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
    diccionario y por reglas de terminación) y elige la mejor propuesta.
    `lib/cerebro/pares.dart` empareja las sílabas que riman entre dos líneas para
    pintarlas del mismo color.
-   `lib/cerebro/estrofa.dart` revisa estrofas: esquema de rima y medida.
+   `lib/cerebro/estrofa.dart` separa en versos lo que se dicta de corrido y decide a
+   qué línea le rima cada respuesta: el bot copia el esquema del usuario (AABB, ABAB).
+   `lib/cerebro/estructura.dart` revisa estrofas: esquema de rima y medida.
 3. `lib/cerebro/recursos.dart` contiene los recursos literarios. Cada uno propone
    respuestas con un puntaje. Hoy existen `Rima` y `RimaEsdrujula`; antítesis, calambur y anagrama se
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.
@@ -66,7 +70,8 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   `voz_web.dart` usa las API del navegador; `voz_nativa.dart`, plugins para Android y
   iPhone. Los turnos los lleva `lib/pantallas/batalla.dart`.
 - El bot entra en el golpe fuerte de la base, que baja de volumen mientras alguien
-  habla. La batalla sigue sola hasta que el usuario calla o toca «Terminar».
+  habla. Una pausa corta separa versos y una larga cierra el turno; si al formato le
+  faltan líneas, se espera más. La batalla sigue sola hasta que el usuario calla o toca «Terminar».
 - En iPhone, Safari a veces deja de entregar lo que oye
   ([WebKit 321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Por eso hay un
   tope de espera, y el texto siempre está disponible.

@@ -1,101 +1,80 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hipbot/aprende/lecciones.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
 import 'package:hipbot/cerebro/estrofa.dart';
 import 'package:hipbot/cerebro/fonetica.dart';
-import 'package:hipbot/cerebro/taller.dart';
 
 void main() {
-  final tildar = Cerebro(File('assets/lexico.json').readAsStringSync()).tildar;
-  Leccion leccion(String id) => lecciones.firstWhere((l) => l.id == id);
+  final cerebro = Cerebro(
+    File('assets/lexico.json').readAsStringSync(),
+    azar: Random(7),
+  );
 
-  test('los ejemplos riman y miden lo que dice su lección', () {
-    const formas = {
-      'decima': Forma.decima,
-      'pareado': Forma.pareado,
-      'redondilla': Forma.cuarteta,
-      'quintilla': Forma.quintilla,
-      'sextilla': Forma.sextilla,
-      'copla': Forma.copla,
-      'seguidilla': Forma.seguidilla,
-      'romance': Forma.romance,
-      'haiku': Forma.haiku,
-    };
-    formas.forEach((id, forma) {
-      for (final e in leccion(id).ejemplos) {
-        final (esquema, problemas) = forma.revisar(
-          separarVersos(e.texto),
-          tildar,
+  test('corta donde rima lo que se dicta de corrido', () {
+    const dictado =
+        'vengo desde abajo con todo mi trabajo nadie me regala nada '
+        'yo gané cada jornada';
+    const versos = [
+      'vengo desde abajo', 'con todo mi trabajo', 'nadie me regala nada',
+      'yo gané cada jornada', //
+    ];
+    expect(partirVersos(dictado, lineas: 4), versos);
+    // Lo que ya viene separado no se toca.
+    expect(partirVersos(versos.join('\n')), versos);
+    expect(partirVersos('soy el rey de la calle'), hasLength(1));
+    // Con tan poco no se inventan cuatro versos.
+    expect(partirVersos('soy el rey', lineas: 4), hasLength(1));
+    expect(partirVersos(' \n🎤\n'), isEmpty);
+  });
+
+  test('une los trozos que dejó una pausa a mitad de verso', () {
+    expect(
+      partirVersos(
+        'traigo rimas\nde fuego\nmi flow viene del cielo\n'
+        'no le tengo miedo\na nada en este suelo',
+        lineas: 4,
+      ).first,
+      'traigo rimas de fuego',
+    );
+  });
+
+  test('copia el esquema de rimas', () {
+    expect(esquema(['calle', 'detalle', 'gano', 'mano'], 4), [0, 1, 2, 3]);
+    expect(esquema(['noche', 'mar', 'coche', 'cantar'], 4), [0, 1, 2, 3]);
+    // Las sueltas toman la rima de su vecina.
+    expect(esquema(['contento', 'mochila', 'helado', 'veloz'], 4), [
+      1, 1, 3, 3, //
+    ]);
+    expect(esquema(['calle'], 4), [0, 0, 0, 0]);
+  });
+
+  test('devuelve la misma cantidad de líneas, sin repetir', () {
+    for (final n in [1, 2, 3, 4, 8]) {
+      final lineas = [
+        'soy el rey de la calle', 'cuido cada detalle', 'me gusta la noche',
+        'me subo a mi coche', 'vengo con mi hermano', 'levanto la mano',
+        'traigo una canción', 'desde el corazón', //
+      ].take(n).toList();
+      final r = cerebro.contestar(lineas);
+      expect(r.versos, hasLength(n));
+      expect({for (final v in r.versos) v.texto}, hasLength(n));
+      expect(r.colores, hasLength(2 * n));
+      if (n.isOdd) continue;
+      for (var i = 0; i < n; i += 2) {
+        expect(
+          tipoDeRima(r.versos[i].palabraFinal!, r.versos[i + 1].palabraFinal!),
+          isNotNull,
         );
-        expect(esquema, e.esquema, reason: e.texto);
-        // «Estraordinaria» se canta con una sílaba menos.
-        problemas.removeWhere((p) => e.texto.contains('estraordinaria'));
-        expect(problemas, isEmpty, reason: e.texto);
-      }
-    });
-  });
-
-  test('el esquema de cada estrofa tiene una letra por verso', () {
-    for (final l in lecciones) {
-      for (final e in l.ejemplos) {
-        if (e.esquema case final esquema?) {
-          final versos = separarVersos(e.texto);
-          expect(esquema.length, versos.length, reason: e.texto);
-          if (!esquema.contains('-')) {
-            expect(detectarEsquema(versos, tildar), esquema);
-          }
-        }
-      }
-    }
-    for (final e in leccion('soneto').ejemplos) {
-      for (final v in separarVersos(e.texto)) {
-        final (minimo, maximo) = rangoMetrico(v);
-        expect(11, inInclusiveRange(minimo, maximo), reason: v);
       }
     }
   });
 
-  test('explica qué falla', () {
-    final buena = leccion('decima').taller!.campos.first.ejemplo;
-    String revisar(String t) => revisarDecima([t], tildar).mensaje;
-    expect(revisar(buena), contains('Es una décima'));
-    expect(
-      revisar(buena.replaceFirst('amenaza', 'persigue')),
-      contains('El verso 5 («persigue») debería rimar con el 1 («plaza»)'),
-    );
-    expect(
-      revisar(buena.replaceFirst('la décima es', 'la décima siempre es')),
-      contains('El verso 9 mide 10 y debería medir 8'),
-    );
-    expect(
-      revisar(buena.replaceFirst('se abraza', 'da plaza')),
-      contains('terminan en la misma palabra, «plaza»'),
-    );
-    expect(revisar('uno\ndos'), contains('lleva 10 versos y escribiste 2'));
-    expect(revisarDecima(['$buena\nsobra'], tildar).estrofa, hasLength(11));
-    expect(revisar(' \n '), contains('Completa'));
-  });
-
-  test('acepta que se separen las vocales para calzar la medida', () {
-    expect(rangoMetrico('cuando hace la calor'), (7, 8));
-    final romance = leccion('romance').ejemplos.first.texto;
-    expect(
-      revisarRomance([romance], tildar).estrofa.map((v) => v.silabas),
-      everyElement(8),
-    );
-  });
-
-  test('un verso que no rima queda sin pintar', () {
-    final r = revisarCuarteta(['tengo\nviejo\nespejo\nplaza'], tildar);
-    expect(r.estrofa.map((v) => v.tramos.length), [0, 1, 1, 0]);
-  });
-
-  test('los palíndromos se leen igual al revés', () {
-    for (final p in ['Reconocer', 'Anita lava la tina', 'radar', 'oso']) {
-      expect(revisarPalindromo([p], tildar).logrado, isTrue, reason: p);
-    }
-    expect(revisarPalindromo(['amor'], tildar).mensaje, contains('«roma»'));
+  test('completa el formato y se detiene ante una crisis', () {
+    expect(cerebro.contestar(['soy el rey'], const [], 4).versos, hasLength(4));
+    final r = cerebro.contestar(['hola', 'me quiero', 'morir'], const [], 4);
+    expect(r.crisis, isTrue);
+    expect(r.versos, hasLength(1));
   });
 }

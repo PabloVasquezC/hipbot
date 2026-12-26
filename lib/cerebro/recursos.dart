@@ -31,12 +31,21 @@ class Lectura {
 }
 
 class Propuesta {
-  const Propuesta(this.texto, this.palabraFinal, this.puntos, this.rima);
+  const Propuesta(
+    this.texto,
+    this.palabraFinal,
+    this.puntos,
+    this.rima, {
+    this.molde,
+  });
 
   final String texto;
   final String palabraFinal;
   final double puntos;
   final TipoRima rima;
+
+  /// La frase con hueco de la que salió, o null si es un remate.
+  final String? molde;
 }
 
 typedef Remate = ({String texto, String palabraFinal, Sonido sonido});
@@ -82,6 +91,7 @@ Iterable<Propuesta> _buscar(
         e.palabra,
         puntos,
         tipo,
+        molde: molde,
       );
     }
   }

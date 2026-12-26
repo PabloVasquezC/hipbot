@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../cerebro/estrofa.dart';
+import '../cerebro/estructura.dart';
 import '../tema.dart';
 import 'verso.dart';
 
