@@ -9,27 +9,6 @@ import 'pares.dart';
 import 'recursos.dart';
 import 'versos.dart';
 
-/// Se revisan en orden, sobre el texto sin tildes.
-final _intenciones = {
-  Intencion.saludo: RegExp(
-    r'^\W*(hola|buenas|buenos dias|que tal|hey|ey|saludos|holi)\b',
-  ),
-  Intencion.carino: RegExp(
-    r'\b(te quiero|te amo|gracias|me caes bien|eres genial|eres el mejor)\b',
-  ),
-  Intencion.ataque: RegExp(
-    r'\b(no sabes|no puedes|perdedor|malo|mala|basura|tonto|tonta|idiota|'
-    r'chatarra|lata|robot|maquina|te gano|te voy a|te destruyo|te humillo|'
-    r'callate|aburrido)\b',
-  ),
-  Intencion.ego: RegExp(
-    r'\b(soy|mi flow|mis rimas|mi rima|nadie me gana|yo gano)\b',
-  ),
-  Intencion.pregunta: RegExp(
-    r'\?|^\W*(quien|como|cuando|donde|por que|cual|cuanto)\b',
-  ),
-};
-
 /// «Me quiero morir de la risa» es un modismo y no cuenta.
 final _crisis = RegExp(
   r'\b(quiero (morir(me)?\b(?! de )|matarme|suicidarme)|'
@@ -44,7 +23,7 @@ const mensajeCrisis =
     'confianza o con la línea de emergencias o de ayuda de tu país. No tienes '
     'que pasar por esto a solas.';
 
-/// Sustantivos que no dicen nada, ni como tema ni para rellenar un molde.
+/// Sustantivos que no dicen nada: no sirven para rellenar un molde.
 const _vacias = {
   'todo', 'nada', 'algo', 'cosa', 'cosas', 'parte', 'tanto', 'mejor', 'vista',
   'manera', 'forma', 'bien', 'poco', 'mucho', 'menos', 'modo', 'nadie', 'caso',
@@ -54,12 +33,9 @@ const _vacias = {
 class Respuesta {
   const Respuesta({
     required this.texto,
-    this.entrada,
-    this.moldeEntrada,
     this.palabraFinal,
     this.palabraUsuario,
     this.rima,
-    this.silabas = 0,
     this.paresUsuario = const [],
     this.pares = const [],
     this.crisis = false,
@@ -67,16 +43,9 @@ class Respuesta {
 
   /// El verso que rima con el usuario.
   final String texto;
-
-  /// La primera línea, que prepara el remate.
-  final String? entrada;
-  final String? moldeEntrada;
   final String? palabraFinal;
   final String? palabraUsuario;
   final TipoRima? rima;
-
-  /// Sílabas finales que comparten vocal con la línea del usuario.
-  final int silabas;
 
   /// Las sílabas que riman, en la línea del usuario y en [texto].
   final List<Tramo> paresUsuario;
@@ -116,9 +85,6 @@ class Cerebro {
       for (var i = 0; i < todas.length; i++) {
         final palabra = todas[i], sonido = analizar(palabra);
         if (_vacias.contains(palabra)) continue;
-        if (RegExp('^n[mf]').hasMatch(clase) && palabra.length > 3) {
-          _temas.add(palabra);
-        }
         // «La agua» sonaría mal: los femeninos con a tónica no van en moldes.
         if (clase == 'nf' &&
             sonido.tonica == 0 &&
@@ -138,7 +104,6 @@ class Cerebro {
   final Random _azar;
   final Saber _saber = Saber();
   final Map<String, String> _tildes = {};
-  final Set<String> _temas = {};
 
   /// Repone la tilde de una palabra, por diccionario o por su terminación.
   String tildar(String palabra) => _tildes[palabra] ?? ponerTilde(palabra);
@@ -153,28 +118,12 @@ class Cerebro {
       orElse: () => ps.last,
     );
     final linea = ps.join(' ');
-    // Se conserva el signo de pregunta, que ayuda a reconocer la intención.
-    final plano = sinMarcas(linea) + (texto.contains('?') ? '?' : '');
-
-    Intencion? intencion;
-    for (final MapEntry(:key, :value) in _intenciones.entries) {
-      if (value.hasMatch(plano)) {
-        intencion = key;
-        break;
-      }
-    }
-    String? tema;
-    for (final p in ps.take(ps.length - 1)) {
-      if (_temas.contains(p) && p.length > (tema?.length ?? 0)) tema = p;
-    }
     return Lectura(
       texto: linea,
       palabraFinal: ultima,
       sonido: analizar(ultima),
       silabas: metrica(linea),
-      intencion: intencion,
-      tema: tema,
-      crisis: _crisis.hasMatch(plano),
+      crisis: _crisis.hasMatch(sinMarcas(linea)),
     );
   }
 
@@ -194,16 +143,12 @@ class Cerebro {
         texto: 'con «${lectura.palabraFinal}» me ganaste, no encuentro la rima',
       );
     }
-    final molde = _elegirEntrada(lectura, historial);
     final (paresUsuario, pares) = parear(texto, mejor.texto, tildar: tildar);
     return Respuesta(
-      entrada: molde.replaceFirst('{x}', lectura.tema ?? ''),
-      moldeEntrada: molde,
       texto: mejor.texto,
       palabraFinal: mejor.palabraFinal,
       palabraUsuario: lectura.palabraFinal,
       rima: mejor.rima,
-      silabas: vocalesEnComun(lectura.texto, mejor.texto),
       paresUsuario: paresUsuario,
       pares: pares,
     );
@@ -262,24 +207,5 @@ class Cerebro {
       }
     }
     return mejor;
-  }
-
-  String _elegirEntrada(Lectura lectura, List<Respuesta> historial) {
-    final intencion = lectura.intencion;
-    final hayTema = lectura.tema != null;
-    final grupo = intencion != null && (!hayTema || _azar.nextDouble() < 0.6)
-        ? intencion
-        : hayTema
-        ? Intencion.tema
-        : Intencion.libre;
-    final recientes = {
-      for (final h in historial.reversed.take(4)) h.moldeEntrada,
-    };
-    final frescas = [
-      for (final e in entradas[grupo]!)
-        if (!recientes.contains(e)) e,
-    ];
-    final opciones = frescas.isEmpty ? entradas[Intencion.libre]! : frescas;
-    return opciones[_azar.nextInt(opciones.length)];
   }
 }

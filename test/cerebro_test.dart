@@ -5,7 +5,6 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
 import 'package:hipbot/cerebro/fonetica.dart';
-import 'package:hipbot/cerebro/versos.dart';
 
 final lexico = File('assets/lexico.json').readAsStringSync();
 Cerebro cerebro() => Cerebro(lexico, azar: Random(7));
@@ -96,13 +95,6 @@ void main() {
       historial.add(c.responder('te canto una canción', historial)!);
     }
     expect({for (final h in historial) h.texto}, hasLength(12));
-  });
-
-  test('reconoce la intención', () {
-    final c = cerebro();
-    expect(c.leer('hola bot')!.intencion, Intencion.saludo);
-    expect(c.leer('¿quién te enseñó a rimar?')!.intencion, Intencion.pregunta);
-    expect(c.leer('eres un montón de chatarra')!.intencion, Intencion.ataque);
   });
 
   test('sin palabras no responde, y en una crisis no se burla', () {

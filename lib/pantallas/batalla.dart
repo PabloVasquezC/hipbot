@@ -219,14 +219,12 @@ class _BatallaState extends State<Batalla> {
   Future<void> _decir(Respuesta respuesta) async {
     final ronda = _ronda;
     _voz.volumenBase(Volumen.bot);
-    for (final linea in [?respuesta.entrada, respuesta.texto]) {
-      await alGolpe(_voz);
-      if (ronda != _ronda) return;
-      setState(() => _hablando = true);
-      await _voz.decir(linea);
-      if (ronda != _ronda) return;
-      setState(() => _hablando = false);
-    }
+    await alGolpe(_voz);
+    if (ronda != _ronda) return;
+    setState(() => _hablando = true);
+    await _voz.decir(respuesta.texto);
+    if (ronda != _ronda) return;
+    setState(() => _hablando = false);
     _voz.volumenBase(Volumen.libre);
   }
 
@@ -707,15 +705,7 @@ class _TurnoVista extends StatelessWidget {
                               color: c.tinta,
                             ),
                           )
-                        else ...[
-                          if (r.entrada case final entrada?)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Text(
-                                entrada,
-                                style: TextStyle(fontSize: 16, color: c.tinta),
-                              ),
-                            ),
+                        else
                           Verso(
                             r.texto,
                             estilo: TextStyle(
@@ -726,17 +716,13 @@ class _TurnoVista extends StatelessWidget {
                             ),
                             tramos: r.pares,
                           ),
-                        ],
                       ],
                     ),
                   ),
                 ),
               ),
               if (rima != null)
-                _Guardar(
-                  RimaGuardada([?r!.entrada, r.texto].join('\n'), delBot: true),
-                  perfil,
-                )
+                _Guardar(RimaGuardada(r!.texto, delBot: true), perfil)
               else
                 const SizedBox(width: 48),
             ],
@@ -749,11 +735,6 @@ class _TurnoVista extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                if (rima != null)
-                  Text(
-                    _explicar(r),
-                    style: TextStyle(fontSize: 14, color: c.tinta),
-                  ),
                 for (final (accion, nombre) in [
                   (onOtraRima, 'Otra rima'),
                   (onEscuchar, 'Escuchar'),
@@ -778,18 +759,6 @@ class _TurnoVista extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  /// Por ejemplo: «Rima asonante esdrújula».
-  static String _explicar(Respuesta r) {
-    final acento = r.acentuacion;
-    return [
-      'Rima ${r.rima!.name}',
-      if (acento != null && acento.index >= Acentuacion.esdrujula.index)
-        acento.nombre
-      else if (r.silabas >= 3)
-        'multisilábica',
-    ].join(' ');
   }
 }
 

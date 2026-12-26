@@ -8,6 +8,7 @@ import 'package:hipbot/cerebro/cerebro.dart';
 import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/voz.dart';
+import 'package:hipbot/widgets/verso.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Anota lo que suena y deja que la prueba haga de usuario.
@@ -78,6 +79,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// El globo del bot: trae solo la rima, sin otra línea ni etiqueta.
+  String rimaDelBot(WidgetTester t) {
+    final globo = find.ancestor(
+      of: find.byType(Verso).last,
+      matching: find.byType(Column),
+    );
+    final textos = t.widgetList<Text>(
+      find.descendant(of: globo.first, matching: find.byType(Text)),
+    );
+    expect(find.byType(Verso), findsNWidgets(2));
+    expect(find.textContaining('Rima '), findsNothing);
+    return textos.single.textSpan!.toPlainText();
+  }
+
   testWidgets('el usuario tira un verso, recibe rima y pide otra', (t) async {
     await abrir(t);
     await t.enterText(find.byType(TextField), 'traigo una canción');
@@ -85,11 +100,11 @@ void main() {
     await t.pump();
     expect(find.text('Buscando la rima…'), findsOneWidget);
     await esperarRespuesta(t);
-    expect(find.textContaining('Rima consonante'), findsOneWidget);
+    final primera = rimaDelBot(t);
 
     await t.tap(find.text('Otra rima'));
     await esperarRespuesta(t);
-    expect(find.textContaining('Rima consonante'), findsOneWidget);
+    expect(rimaDelBot(t), isNot(primera));
   });
 
   testWidgets('destaca la rima aunque falte la tilde', (t) async {
@@ -245,9 +260,7 @@ void main() {
       final primero = voz.verso!..complete('traigo una canción');
       await t.pumpAndSettle(const Duration(milliseconds: 600));
 
-      expect(find.textContaining('Rima consonante'), findsOneWidget);
-      // La entrada «¡Dale!» y las dos líneas de la respuesta.
-      expect(voz.dichos, hasLength(3));
+      expect(voz.dichos, ['¡Dale!', rimaDelBot(t)]);
       expect(perfil.versos, 1);
       expect(voz.verso, isNot(primero));
       expect(find.text('Te escucho, tira tu verso'), findsOneWidget);
@@ -310,7 +323,7 @@ void main() {
       expect(voz.dichos, isEmpty);
       await t.tap(find.text('Escuchar'));
       await t.pumpAndSettle();
-      expect(voz.dichos, hasLength(2));
+      expect(voz.dichos, [rimaDelBot(t)]);
     });
 
     testWidgets('sin reconocimiento de voz queda el texto', (t) async {

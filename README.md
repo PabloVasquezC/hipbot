@@ -50,15 +50,14 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
    contesta con la misma clase: a «rápido» le responde «acuático», que además
    repite todas las vocales (á-i-o).
 2. `lib/cerebro/cerebro.dart` lee la línea: repone tildes (por
-   diccionario y por reglas de terminación), detecta la intención
-   (saludo, pregunta, ataque, ego, cariño) y el tema, y elige la mejor propuesta.
+   diccionario y por reglas de terminación) y elige la mejor propuesta.
    `lib/cerebro/pares.dart` empareja las sílabas que riman entre dos líneas para
    pintarlas del mismo color.
    `lib/cerebro/estrofa.dart` revisa estrofas: esquema de rima y medida.
 3. `lib/cerebro/recursos.dart` contiene los recursos literarios. Cada uno propone
    respuestas con un puntaje. Hoy existen `Rima` y `RimaEsdrujula`; antítesis, calambur y anagrama se
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.
-4. `lib/cerebro/versos.dart` es el repertorio: remates, moldes y entradas. Agregar
+4. `lib/cerebro/versos.dart` es el repertorio: remates y moldes. Agregar
    una línea basta para que el bot la use.
 
 ## Voz y base
