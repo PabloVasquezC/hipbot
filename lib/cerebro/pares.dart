@@ -5,13 +5,53 @@ import 'dart:math';
 
 import 'fonetica.dart';
 
-/// Un trozo de texto que rima. Los que llevan el mismo [par] en las dos líneas
-/// suenan juntos; 0 es la última sílaba.
-typedef Tramo = ({int inicio, int fin, int par});
+/// El sonido que le da color a una sílaba: su vocal. Los diptongos con i o con u
+/// tienen color propio cuando riman con otro igual (cuerda, acuerda).
+enum Timbre {
+  a('a'),
+  e('e'),
+  i('i'),
+  o('o'),
+  u('u'),
+  ue('ue'),
+  ie('ie');
 
-typedef _Silaba = ({int inicio, int fin, String vocal});
+  const Timbre(this.nombre);
 
-final _trozo = RegExp(
+  final String nombre;
+
+  /// El de un grupo de sílabas que riman, cada una con su núcleo completo y su
+  /// vocal principal. Todas llevan el mismo, para que el color siempre diga qué
+  /// rima con qué: «canción» y «corazón» van las dos en o.
+  factory Timbre.de(Iterable<(String nucleo, String vocal)> silabas) {
+    final nucleos = {for (final (nucleo, _) in silabas) nucleo};
+    if (nucleos.length == 1 && nucleos.first.length > 1) {
+      if (nucleos.first.startsWith('u')) return ue;
+      if (nucleos.first.startsWith('i')) return ie;
+    }
+    final vocales = {for (final (_, vocal) in silabas) vocal};
+    // Una i final que rima con e suena como e.
+    final manda = vocales.length > 1
+        ? vocalCercana[vocales.first] ?? vocales.first
+        : vocales.first;
+    return values.byName(manda);
+  }
+}
+
+/// Un trozo de texto que rima. Los que suenan juntos llevan el mismo [timbre].
+/// En un [juego], el trozo suena igual a otro cortado en palabras distintas.
+typedef Tramo = ({int inicio, int fin, Timbre timbre, bool juego});
+
+/// Las vocales de una sílaba tal como suenan: «ue» en «cuerda».
+String nucleoDe(List<Fonema> silaba) => [
+  for (final f in silaba)
+    if (f.vocal) f.sonido,
+].join();
+
+typedef _Silaba = ({int inicio, int fin, String nucleo, String vocal});
+
+/// Lo que se lee como palabra o número en un texto.
+final trozoDeTexto = RegExp(
   '[a-záéíóúüñ\u0300-\u036f]+|[0-9]+',
   caseSensitive: false,
 );
@@ -25,7 +65,7 @@ final _trozo = RegExp(
   var faltan = palabras(linea)
       .where((p) => analizar(p).vocales.isNotEmpty)
       .length;
-  for (final m in _trozo.allMatches(linea)) {
+  for (final m in trozoDeTexto.allMatches(linea)) {
     final ps = palabras(m[0]!);
     for (final p in ps) {
       final palabra = tildar(p), sonido = analizar(palabra);
@@ -49,7 +89,12 @@ final _trozo = RegExp(
         final inicio = i == 0 && sinalefa
             ? salida.removeLast().inicio
             : m.start + (cortes?[i] ?? 0);
-        salida.add((inicio: inicio, fin: fin, vocal: vocal));
+        salida.add((
+          inicio: inicio,
+          fin: fin,
+          nucleo: nucleoDe(sonido.silabas[i]),
+          vocal: vocal,
+        ));
       }
       cola = sonido.silabas.length - sonido.tonica;
     }
@@ -57,7 +102,8 @@ final _trozo = RegExp(
   return (salida, cola);
 }
 
-/// Las sílabas de [a] y de [b] que riman entre sí, contando desde el final.
+/// Las sílabas de [a] y de [b] que riman entre sí al cerrar, contando desde el
+/// final y devueltas en el orden en que se leen. Para las rimas de adentro del verso está `rimario.dart`.
 /// Vacío si las líneas no riman.
 (List<Tramo>, List<Tramo>) parear(
   String a,
@@ -72,9 +118,19 @@ final _trozo = RegExp(
   void unir(int i, int j) {
     final x = silabasA[silabasA.length - 1 - i];
     final y = silabasB[silabasB.length - 1 - j];
-    final par = tramosA.length;
-    tramosA.add((inicio: x.inicio, fin: x.fin, par: par));
-    tramosB.add((inicio: y.inicio, fin: y.fin, par: par));
+    final timbre = Timbre.de([(x.nucleo, x.vocal), (y.nucleo, y.vocal)]);
+    tramosA.insert(0, (
+      inicio: x.inicio,
+      fin: x.fin,
+      timbre: timbre,
+      juego: false,
+    ));
+    tramosB.insert(0, (
+      inicio: y.inicio,
+      fin: y.fin,
+      timbre: timbre,
+      juego: false,
+    ));
   }
 
   String vocal(List<_Silaba> s, int i) => s[s.length - 1 - i].vocal;

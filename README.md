@@ -20,6 +20,8 @@ a su propio servicio (Google o Apple) y necesitar internet.
   poéticas (décima, copla, soneto…) con
   ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
   (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
+  Desde ahí se abre **Colorea tus rimas** (`lib/pantallas/colorear.dart`): pegas una letra
+  y la app pinta lo que rima.
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
 
@@ -56,8 +58,11 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 2. `lib/cerebro/cerebro.dart` lee la línea: repone tildes (por
    diccionario y por reglas de terminación) y elige la mejor propuesta. Manda respetar el `Cierre` del usuario; entre las que lo
    respetan, prefiere la rima consonante.
-   `lib/cerebro/pares.dart` empareja las sílabas que riman entre dos líneas para
-   pintarlas del mismo color.
+   `lib/cerebro/rimario.dart` busca las rimas de una letra completa, también adentro
+   del verso, y decide qué se pinta; las reglas están al comienzo del archivo. El color
+   marca la vocal: a verde, e turquesa, i amarillo, o rojo, u fucsia, con morado y
+   naranja para los diptongos con u y con i. `lib/cerebro/pares.dart` compara solo el
+   cierre de dos líneas.
    `lib/cerebro/estrofa.dart` separa en versos lo que se dicta de corrido y decide a
    qué línea le rima cada respuesta: el bot copia el esquema del usuario (AABB, ABAB).
    `lib/cerebro/estructura.dart` revisa estrofas: esquema de rima y medida.

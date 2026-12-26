@@ -9,6 +9,7 @@ import '../tema.dart';
 import '../voz/voz.dart';
 import 'aprende.dart';
 import 'batalla.dart';
+import 'colorear.dart';
 import 'etapas.dart';
 import 'leccion.dart';
 import 'mi_perfil.dart';
@@ -52,6 +53,14 @@ class _InicioState extends State<Inicio> {
     );
   }
 
+  void _abrirColorear() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Colorear(tildar: widget.cerebro.tildar),
+      ),
+    );
+  }
+
   void _abrirEtapa(int lugar, {bool reemplazar = false}) {
     final ruta = MaterialPageRoute<void>(
       builder: (_) => Partida(
@@ -87,7 +96,11 @@ class _InicioState extends State<Inicio> {
             activa: _modulo == 0,
           ),
           ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
-          Aprende(perfil: widget.perfil, onAbrir: _abrirLeccion),
+          Aprende(
+            perfil: widget.perfil,
+            onAbrir: _abrirLeccion,
+            onColorear: _abrirColorear,
+          ),
           MiPerfil(
             perfil: widget.perfil,
             onAprender: () => _ir(2),

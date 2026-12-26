@@ -1,16 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
+import '../cerebro/pares.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../widgets/pagina.dart';
 
 /// Lista de lecciones, agrupadas por lo que trabajan.
 class Aprende extends StatelessWidget {
-  const Aprende({super.key, required this.perfil, required this.onAbrir});
+  const Aprende({
+    super.key,
+    required this.perfil,
+    required this.onAbrir,
+    required this.onColorear,
+  });
 
   final Perfil perfil;
   final ValueChanged<Leccion> onAbrir;
+  final VoidCallback onColorear;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +41,49 @@ class Aprende extends StatelessWidget {
             Text(
               '$hechas de ${lecciones.length} lecciones aprobadas',
               style: TextStyle(fontSize: 14, color: c.tinta),
+            ),
+            const SizedBox(height: 20),
+            Tarjeta(
+              relleno: EdgeInsets.zero,
+              child: ListTile(
+                onTap: onColorear,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                title: Text.rich(
+                  TextSpan(
+                    style: titular(c.tinta, 18),
+                    children: [
+                      const TextSpan(text: 'C'),
+                      for (final (letra, timbre) in const [
+                        ('o', Timbre.o),
+                        ('l', null),
+                        ('o', Timbre.o),
+                        ('r', null),
+                        ('e', Timbre.e),
+                        ('a', Timbre.a),
+                      ])
+                        TextSpan(
+                          text: letra,
+                          style: TextStyle(color: Colores.timbres[timbre]),
+                        ),
+                      const TextSpan(text: ' tus rimas'),
+                    ],
+                  ),
+                  semanticsLabel: 'Colorea tus rimas',
+                ),
+                subtitle: Text(
+                  'Pega una letra y mira qué rima con qué',
+                  style: TextStyle(
+                    fontFamily: 'Rubik',
+                    fontSize: 15,
+                    height: 1.3,
+                    color: c.tinta,
+                  ),
+                ),
+                trailing: Icon(Icons.chevron_right, color: c.tinta),
+              ),
             ),
             for (final grupo in Grupo.values) ...[
               Subtitulo(grupo.titulo),

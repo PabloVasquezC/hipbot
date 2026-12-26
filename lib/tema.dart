@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'cerebro/pares.dart';
+
 /// Colores de la app: amarillo de parlante portátil de día y azul
 /// cobalto, el de los ojos del bot, de noche.
 class Colores extends ThemeExtension<Colores> {
@@ -40,17 +42,17 @@ class Colores extends ThemeExtension<Colores> {
     versoTexto: Color(0xFF17150F),
   );
 
-  /// Fondos para las sílabas que riman, siempre con letra [tintaPar]. Son los
-  /// mismos en todas partes para que cada par se reconozca de una línea a otra.
-  static const pares = [
-    Color(0xFF7CCBFF), // celeste
-    Color(0xFFFFA35C), // naranja
-    Color(0xFF8DE58B), // verde
-    Color(0xFFCBA8FF), // lila
-    Color(0xFFFF9DBB), // rosa
-    Color(0xFF5FE0D0), // turquesa
-  ];
-  static const tintaPar = Color(0xFF17150F);
+  /// La letra de las sílabas que riman, según su sonido. Son los mismos en toda
+  /// la app y van siempre sobre fondo oscuro.
+  static const timbres = {
+    Timbre.a: Color(0xFF7BDB5C), // verde
+    Timbre.e: Color(0xFF35D6D0), // turquesa
+    Timbre.i: Color(0xFFFFEB3B), // amarillo
+    Timbre.o: Color(0xFFFF6257), // rojo
+    Timbre.u: Color(0xFFFF5CF4), // fucsia
+    Timbre.ue: Color(0xFFA98BFF), // morado
+    Timbre.ie: Color(0xFFFFAB4A), // naranja
+  };
 
   static Colores de(BuildContext context) =>
       Theme.of(context).extension<Colores>()!;

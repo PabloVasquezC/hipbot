@@ -116,8 +116,8 @@ const lecciones = <Leccion>[
     explicacion:
         'En vez de rimar solo el final, haces coincidir las vocales de tres o '
         'más sílabas seguidas. Puede repartirse entre varias palabras, y las '
-        'consonantes pueden cambiar. En los ejemplos, las sílabas del mismo '
-        'color son pareja.',
+        'consonantes pueden cambiar. En los ejemplos, el color es la vocal: '
+        'compara los colores en orden y verás la pareja.',
     ejemplos: [
       Ejemplo(
         'Mi rima multisi*lábica*\nte cae encima muy *rápida*.',
