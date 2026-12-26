@@ -17,6 +17,7 @@ class VozFalsa implements Voz {
   Volumen? volumen;
   Completer<String?>? verso;
   void Function(String)? alOir;
+  int? lineas;
 
   @override
   var puedeEscuchar = true;
@@ -32,8 +33,9 @@ class VozFalsa implements Voz {
   Future<void> decir(String texto, {bool rapeando = true}) async =>
       dichos.add(texto);
   @override
-  Future<String?> escuchar(void Function(String) alOir) {
+  Future<String?> escuchar(void Function(String) alOir, {int lineas = 1}) {
     this.alOir = alOir;
+    this.lineas = lineas;
     return (verso = Completer()).future;
   }
 
@@ -92,6 +94,27 @@ void main() {
     return textos.single.textSpan!.toPlainText();
   }
 
+  Future<void> tirarEjemplo(WidgetTester t) async {
+    await t.ensureVisible(find.text('Soy el rey de la calle'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Soy el rey de la calle'));
+  }
+
+  /// Las líneas que se ven en la batalla, del usuario y del bot.
+  List<String> versos(WidgetTester t) => [
+    for (final v in t.widgetList<Verso>(find.byType(Verso))) v.texto,
+  ];
+
+  Future<void> escribir(WidgetTester t, String texto) async {
+    await t.enterText(find.byType(TextField), texto);
+    await t.tap(find.text('Rimar'));
+    await esperarRespuesta(t);
+  }
+
+  const cuarteta =
+      'soy el rey de la calle\nvengo a ganarte\n'
+      'cuido cada detalle\nno puedes alcanzarme';
+
   testWidgets('el usuario tira un verso, recibe rima y pide otra', (t) async {
     await abrir(t);
     await t.enterText(find.byType(TextField), 'traigo una canción');
@@ -131,7 +154,7 @@ void main() {
 
   testWidgets('empezar de nuevo se puede deshacer', (t) async {
     await abrir(t);
-    await t.tap(find.text('Soy el rey de la calle'));
+    await tirarEjemplo(t);
     await esperarRespuesta(t);
     await t.tap(find.text('Nueva batalla'));
     await t.pumpAndSettle();
@@ -143,7 +166,7 @@ void main() {
 
   testWidgets('guarda en el perfil un verso mío y uno del bot', (t) async {
     await abrir(t);
-    await t.tap(find.text('Soy el rey de la calle'));
+    await tirarEjemplo(t);
     await esperarRespuesta(t);
     await t.tap(find.byTooltip('Guardar mi verso'));
     await t.tap(find.byTooltip('Guardar la rima de Hipbot'));
@@ -235,6 +258,75 @@ void main() {
     expect(find.text('1 de 13 lecciones aprobadas'), findsOneWidget);
   });
 
+  group('formatos', () {
+    testWidgets('en libre contesta con las mismas líneas', (t) async {
+      await abrir(t);
+      await escribir(t, cuarteta);
+      expect(versos(t), hasLength(8));
+      expect(perfil.versos, 4);
+      expect(perfil.batallas, 1);
+      await t.tap(find.byTooltip('Guardar mi verso'));
+      await t.pumpAndSettle();
+      expect(perfil.rimas.single.texto, cuarteta);
+    });
+
+    testWidgets('dos pasadas de 4x4 y se acaba', (t) async {
+      await abrir(t);
+      await t.tap(find.text('4x4'));
+      await t.pumpAndSettle();
+      expect(find.text('Rapea 4 líneas y te devuelvo 4'), findsOneWidget);
+
+      await escribir(t, 'soy el rey de la calle\nvengo a ganarte');
+      expect(find.text('El 4x4 es de 4 líneas: te faltan 2.'), findsOneWidget);
+      expect(find.text('2 de 4 líneas'), findsOneWidget);
+      expect(versos(t), isEmpty);
+
+      await escribir(t, cuarteta);
+      expect(versos(t), hasLength(8));
+      expect(find.text('4x4, pasada 2 de 2'), findsOneWidget);
+      await escribir(t, cuarteta);
+      expect(find.text('Se acabó el 4x4'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+
+      await t.tap(find.text('Otra pasada'));
+      await t.pumpAndSettle();
+      expect(find.text('4x4, pasada 3 de 3'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('un 8x8 hablado termina solo', (t) async {
+      await abrir(t);
+      await t.tap(find.text('8x8'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('1'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Batallar con la voz'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Batallar con la voz'));
+      await t.pumpAndSettle();
+      expect(voz.lineas, 8);
+      expect(find.text('Te escucho, tira tus 8 líneas'), findsOneWidget);
+      voz.verso!.complete('$cuarteta\n$cuarteta');
+      voz.verso = null;
+      await t.pumpAndSettle(const Duration(milliseconds: 600));
+      // La entrada y las ocho líneas del bot.
+      expect(voz.dichos, hasLength(9));
+      expect(voz.verso, isNull);
+      expect(voz.base, isFalse);
+      expect(find.text('Se acabó el 8x8'), findsOneWidget);
+    });
+
+    testWidgets('una crisis no gasta la pasada', (t) async {
+      await abrir(t);
+      await t.tap(find.text('4x4'));
+      await t.pumpAndSettle();
+      await escribir(t, 'hola\nme quiero morir\nno sé\nadiós');
+      expect(find.text(mensajeCrisis), findsOneWidget);
+      expect(find.text('4x4, pasada 1 de 2'), findsOneWidget);
+      expect(perfil.vacio, isTrue);
+    });
+  });
+
   group('batalla hablada', () {
     Future<void> empezar(WidgetTester t) async {
       await abrir(t);
@@ -314,7 +406,7 @@ void main() {
 
     testWidgets('una respuesta escrita se puede escuchar', (t) async {
       await abrir(t);
-      await t.tap(find.text('Soy el rey de la calle'));
+      await tirarEjemplo(t);
       await esperarRespuesta(t);
       expect(voz.dichos, isEmpty);
       await t.tap(find.text('Escuchar'));
@@ -328,6 +420,18 @@ void main() {
       expect(find.text('Batallar con la voz'), findsNothing);
       expect(find.textContaining('no entiende la voz'), findsOneWidget);
     });
+  });
+
+  test('une lo que el micrófono entrega por partes', () {
+    expect(unirPartes(['hola ', '', ' qué tal']), 'hola\nqué tal');
+    // Chrome en Android repite lo anterior en cada parte.
+    expect(
+      unirPartes(['soy', 'soy el', 'soy el rey', 'y gano']),
+      'soy el rey\ny gano',
+    );
+    expect(pausaTras('soy el rey', 1), pausaDeCierre);
+    expect(pausaTras('soy el rey', 4), pausaAMedias);
+    expect(pausaTras('uno\ndos\ntres\ncuatro', 4), pausaDeCierre);
   });
 
   test('prefiere una voz latinoamericana', () {
