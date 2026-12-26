@@ -100,7 +100,11 @@ void main() {
       find.textContaining('traigo una cancion', findRichText: false),
     );
     final partes = (linea.textSpan! as TextSpan).children!.cast<TextSpan>();
-    expect(partes[1].text, 'on');
+    final pintadas = [
+      for (final p in partes)
+        if (p.style != null) p.text,
+    ];
+    expect(pintadas.last, 'cion');
   });
 
   testWidgets('una línea vacía no crea un turno', (t) async {

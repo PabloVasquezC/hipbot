@@ -80,11 +80,19 @@ List<String> palabras(String texto) {
 }
 
 class Fonema {
-  const Fonema(this.sonido, {this.vocal = false, this.tilde = false});
+  const Fonema(
+    this.sonido, {
+    this.vocal = false,
+    this.tilde = false,
+    this.letra = 0,
+  });
 
   final String sonido;
   final bool vocal;
   final bool tilde;
+
+  /// En qué letra de la palabra empieza.
+  final int letra;
 
   bool get abierta => 'aeo'.contains(sonido);
   bool get fuerte => abierta || tilde;
@@ -93,11 +101,13 @@ class Fonema {
 List<Fonema> _fonemas(String palabra) {
   final w = _prestamos[palabra] ?? palabra;
   final salida = <Fonema>[];
-  void consonante(String s) => salida.add(Fonema(s));
+  var letra = 0;
+  void consonante(String s) => salida.add(Fonema(s, letra: letra));
   void vocal(String s, [bool tilde = false]) =>
-      salida.add(Fonema(s, vocal: true, tilde: tilde));
+      salida.add(Fonema(s, vocal: true, tilde: tilde, letra: letra));
 
   for (var i = 0; i < w.length; i++) {
+    letra = i;
     final c = w[i];
     final sig = i + 1 < w.length ? w[i + 1] : '';
     final tercera = i + 2 < w.length ? w[i + 2] : '';
@@ -294,6 +304,26 @@ Sonido analizar(String palabra) {
     consonante: _unir(cola.skip(cola.indexOf(_centro(silabas[tonica])))),
     asonante: ultimas.join(),
   );
+}
+
+/// En qué letra empieza cada sílaba, o null si la palabra no se escribe como
+/// suena.
+List<int>? cortesDeSilaba(String palabra) {
+  if (_prestamos.containsKey(palabra)) return null;
+  return [
+    for (final (i, silaba) in analizar(palabra).silabas.indexed)
+      if (i == 0)
+        0
+      else if (palabra[silaba.first.letra - 1] == 'h')
+        silaba.first.letra -
+            1 // La h muda va con su vocal: a-ho-ra.
+      else if (silaba.first.sonido != 'ch' &&
+          palabra.startsWith('h', silaba.first.letra + 1))
+        silaba.first.letra +
+            1 // Y no deja pasar la consonante: al-ha-ja.
+      else
+        silaba.first.letra,
+  ];
 }
 
 enum TipoRima { consonante, asonante }

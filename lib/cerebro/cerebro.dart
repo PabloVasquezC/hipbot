@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'fonetica.dart';
+import 'pares.dart';
 import 'recursos.dart';
 import 'versos.dart';
 
@@ -59,6 +60,8 @@ class Respuesta {
     this.palabraUsuario,
     this.rima,
     this.silabas = 0,
+    this.paresUsuario = const [],
+    this.pares = const [],
     this.crisis = false,
   });
 
@@ -74,6 +77,10 @@ class Respuesta {
 
   /// Sílabas finales que comparten vocal con la línea del usuario.
   final int silabas;
+
+  /// Las sílabas que riman, en la línea del usuario y en [texto].
+  final List<Tramo> paresUsuario;
+  final List<Tramo> pares;
   final bool crisis;
 
   /// La clase de acento que comparten las dos palabras, o null si no coincide.
@@ -188,6 +195,7 @@ class Cerebro {
       );
     }
     final molde = _elegirEntrada(lectura, historial);
+    final (paresUsuario, pares) = parear(texto, mejor.texto, tildar: tildar);
     return Respuesta(
       entrada: molde.replaceFirst('{x}', lectura.tema ?? ''),
       moldeEntrada: molde,
@@ -196,6 +204,8 @@ class Cerebro {
       palabraUsuario: lectura.palabraFinal,
       rima: mejor.rima,
       silabas: vocalesEnComun(lectura.texto, mejor.texto),
+      paresUsuario: paresUsuario,
+      pares: pares,
     );
   }
 

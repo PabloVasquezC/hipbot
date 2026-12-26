@@ -3,12 +3,16 @@
 library;
 
 import 'fonetica.dart';
+import 'pares.dart';
 
 class Revision {
-  const Revision(this.logrado, this.mensaje);
+  const Revision(this.logrado, this.mensaje, {this.lineas = const []});
 
   final bool logrado;
   final String mensaje;
+
+  /// Lo que escribió el usuario, con las sílabas que riman.
+  final List<(String, List<Tramo>)> lineas;
 }
 
 /// Repone la tilde de una palabra escrita sin ella.
@@ -20,6 +24,12 @@ const _falta = Revision(false, 'Completa el texto para revisarlo.');
 bool _mismaLista(List<String> a, List<String> b) => a.join(' ') == b.join(' ');
 
 String _cuantas(int n) => n == 1 ? '1 sílaba' : '$n sílabas';
+
+List<(String, List<Tramo>)> _pintar(List<String> textos, Tildar tildar) {
+  final a = textos[0].trim(), b = textos[1].trim();
+  final (tramosA, tramosB) = parear(a, b, tildar: tildar);
+  return [(a, tramosA), (b, tramosB)];
+}
 
 Revision revisarRima(List<String> textos, Tildar tildar) {
   final finales = [for (final t in textos) palabras(t).map(tildar).lastOrNull];
@@ -33,11 +43,13 @@ Revision revisarRima(List<String> textos, Tildar tildar) {
       true,
       '«$a» y «$b» tienen rima consonante: suenan igual desde la vocal '
       'acentuada, «${a.substring(inicioDeRima(a))}».',
+      lineas: _pintar(textos, tildar),
     ),
     TipoRima.asonante => Revision(
       true,
       '«$a» y «$b» tienen rima asonante: coinciden las vocales, pero no las '
       'consonantes.',
+      lineas: _pintar(textos, tildar),
     ),
     null => Revision(
       false,
@@ -94,12 +106,14 @@ Revision revisarMultisilabica(List<String> textos, Tildar tildar) {
     return Revision(
       true,
       'Es multisilábica: coinciden las vocales de las últimas ${_cuantas(n)}.',
+      lineas: _pintar(textos, tildar),
     );
   }
   return Revision(
     false,
     'Riman, pero solo ${n == 1 ? 'coincide' : 'coinciden'} ${_cuantas(n)} '
     'al final. Con 3 ya es multisilábica.',
+    lineas: _pintar(textos, tildar),
   );
 }
 

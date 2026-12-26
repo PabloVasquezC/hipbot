@@ -15,13 +15,17 @@ enum Grupo {
 }
 
 class Ejemplo {
-  const Ejemplo(this.texto, this.nota, {this.origen});
+  const Ejemplo(this.texto, this.nota, {this.origen, this.pareado = false});
 
   /// Lo que va entre asteriscos se destaca en pantalla.
   final String texto;
 
   /// Por qué el ejemplo funciona.
   final String nota;
+
+  /// Lo destacado rima entre sí: cada sílaba se pinta igual que su pareja,
+  /// contando desde el final de cada trozo.
+  final bool pareado;
 
   /// De quién es, si no se escribió para la app.
   final String? origen;
@@ -91,10 +95,12 @@ const lecciones = <Leccion>[
       Ejemplo(
         'Soy el que manda en la c*alle*,\ncuido hasta el último det*alle*.',
         'Consonante: después del golpe de voz todo suena igual, «alle».',
+        pareado: true,
       ),
       Ejemplo(
-        'Traigo la rima en la m*a*n*o*,\nsi me provocas te c*a*nt*o*.',
+        'Traigo la rima en la *mano*,\nsi me provocas te *canto*.',
         'Asonante: se repiten la a y la o, pero cambian las consonantes.',
+        pareado: true,
       ),
     ],
     consejo:
@@ -136,14 +142,16 @@ const lecciones = <Leccion>[
         '(cántamelo).',
     ejemplos: [
       Ejemplo(
-        'Nado en el ritmo, soy acu*á*t*i*c*o*,\nllego a tu verso y te gano '
-            'r*á*p*i*d*o*.',
+        'Nado en el ritmo, soy acu*ático*,\nllego a tu verso y te gano '
+            '*rápido*.',
         'Dos esdrújulas con las mismas vocales, á-i-o. Por eso suenan tan '
             'cerca aunque cambien las consonantes.',
+        pareado: true,
       ),
       Ejemplo(
-        'c*ú*rc*u*m*a*, p*ú*rp*u*r*a*, l*ú*c*u*m*a*',
+        '*cúrcuma*, *púrpura*, *lúcuma*',
         'Tres esdrújulas en ú-u-a: una familia lista para encadenar.',
+        pareado: true,
       ),
     ],
     consejo:
@@ -180,16 +188,24 @@ const lecciones = <Leccion>[
     explicacion:
         'En vez de rimar solo el final, haces coincidir las vocales de tres o '
         'más sílabas seguidas. Puede repartirse entre varias palabras, y las '
-        'consonantes pueden cambiar.',
+        'consonantes pueden cambiar. En los ejemplos, las sílabas del mismo '
+        'color son pareja.',
     ejemplos: [
+      Ejemplo(
+        'Mi rima multisi*lábica*\nte cae encima muy *rápida*.',
+        'Tres pares: «lá» con «rá», «bi» con «pi» y «ca» con «da».',
+        pareado: true,
+      ),
       Ejemplo(
         'Salgo a *la calle mojada*\ncon es*ta base cortada*.',
         'Coinciden seis vocales seguidas: a-a-e-o-a-a.',
+        pareado: true,
       ),
       Ejemplo(
         'Traigo *la rima perfecta*,\ntengo *la vida secreta*.',
         'Otra vez seis: a-i-a-e-e-a. «Rima» calza con «vida» y «perfecta» con '
             '«secreta».',
+        pareado: true,
       ),
     ],
     consejo:

@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
+import '../cerebro/pares.dart';
 import '../cerebro/taller.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../widgets/pagina.dart';
+import '../widgets/verso.dart';
 
 class PantallaLeccion extends StatefulWidget {
   const PantallaLeccion({
@@ -105,6 +107,25 @@ class _EjemploVista extends StatelessWidget {
 
   final Ejemplo ejemplo;
 
+  static Widget _pareado(List<String> trozos, TextStyle estilo) {
+    final tramos = <Tramo>[];
+    var inicio = 0;
+    for (final (i, trozo) in trozos.indexed) {
+      if (i.isOdd) {
+        // Cada trozo destacado, comparado consigo mismo, da todas sus sílabas.
+        for (final t in parear(trozo, trozo).$1) {
+          tramos.add((
+            inicio: inicio + t.inicio,
+            fin: inicio + t.fin,
+            par: t.par,
+          ));
+        }
+      }
+      inicio += trozo.length;
+    }
+    return Verso(trozos.join(), estilo: estilo, tramos: tramos);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Colores.de(context);
@@ -114,26 +135,29 @@ class _EjemploVista extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text.rich(
-            TextSpan(
-              style: titular(c.tinta, 18).copyWith(height: 1.35),
-              children: [
-                for (final (i, trozo) in trozos.indexed)
-                  TextSpan(
-                    text: trozo,
-                    style: i.isOdd
-                        ? TextStyle(
-                            color: c.rima,
-                            decoration: TextDecoration.underline,
-                            decorationColor: c.rima,
-                            decorationThickness: 2,
-                          )
-                        : null,
-                  ),
-              ],
+          if (ejemplo.pareado)
+            _pareado(trozos, titular(c.tinta, 18).copyWith(height: 1.4))
+          else
+            Text.rich(
+              TextSpan(
+                style: titular(c.tinta, 18).copyWith(height: 1.35),
+                children: [
+                  for (final (i, trozo) in trozos.indexed)
+                    TextSpan(
+                      text: trozo,
+                      style: i.isOdd
+                          ? TextStyle(
+                              color: c.rima,
+                              decoration: TextDecoration.underline,
+                              decorationColor: c.rima,
+                              decorationThickness: 2,
+                            )
+                          : null,
+                    ),
+                ],
+              ),
+              semanticsLabel: trozos.join(),
             ),
-            semanticsLabel: trozos.join(),
-          ),
           if (ejemplo.origen case final origen?)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -227,11 +251,21 @@ class _TallerVistaState extends State<_TallerVista> {
             style: botonLleno(c),
             child: const Text('Revisar'),
           ),
-          if (_revision case final r?)
+          if (_revision case final r?) ...[
+            for (final (linea, tramos) in r.lineas)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Verso(
+                  linea,
+                  estilo: titular(c.tinta, 18).copyWith(height: 1.4),
+                  tramos: tramos,
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child: _Veredicto(bien: r.logrado, texto: r.mensaje),
             ),
+          ],
         ],
       ),
     );
