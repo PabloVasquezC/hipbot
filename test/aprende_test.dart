@@ -21,7 +21,7 @@ void main() {
       for (final e in l.ejemplos) {
         // Los asteriscos van en pares.
         expect(e.texto.split('*').length.isOdd, isTrue, reason: e.texto);
-        expect(e.texto, contains('*'));
+        expect(e.texto.contains('*') || e.esquema != null, isTrue);
       }
       for (final p in l.preguntas) {
         expect(p.opciones.length, 3);

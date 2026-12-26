@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
+import '../cerebro/estrofa.dart';
+import '../cerebro/estructura.dart';
 import '../cerebro/pares.dart';
 import '../cerebro/taller.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../widgets/estrofa.dart';
 import '../widgets/pagina.dart';
 import '../widgets/verso.dart';
 
@@ -63,11 +66,29 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
           ),
           const SizedBox(height: 12),
           Text(l.explicacion, style: cuerpo),
+          if (l.pasos.isNotEmpty) ...[
+            const Subtitulo('Cómo se arma'),
+            Tarjeta(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, paso) in l.pasos.indexed) ...[
+                    if (i > 0) const SizedBox(height: 14),
+                    Text(
+                      paso.titulo,
+                      style: cuerpo.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    Text(paso.texto, style: cuerpo),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const Subtitulo('Ejemplos'),
           for (final e in l.ejemplos)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: _EjemploVista(e),
+              child: _EjemploVista(e, tildar: widget.cerebro.tildar),
             ),
           const Subtitulo('En la batalla'),
           Text(l.consejo, style: cuerpo),
@@ -107,9 +128,24 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
 }
 
 class _EjemploVista extends StatelessWidget {
-  const _EjemploVista(this.ejemplo);
+  const _EjemploVista(this.ejemplo, {required this.tildar});
 
   final Ejemplo ejemplo;
+  final Tildar tildar;
+
+  Widget _estrofa(String esquema) {
+    // Un renglón vacío separa las partes de la estrofa.
+    final pausas = <int>{};
+    var versos = 0;
+    for (final parte in ejemplo.texto.split('\n\n')) {
+      versos += lineasDe(parte).length;
+      pausas.add(versos);
+    }
+    return EstrofaVista(
+      medirEstrofa(lineasDe(ejemplo.texto), esquema, tildar),
+      pausas: pausas,
+    );
+  }
 
   static Widget _pareado(List<String> trozos, TextStyle estilo) {
     final tramos = <Tramo>[];
@@ -139,7 +175,9 @@ class _EjemploVista extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (ejemplo.pareado)
+          if (ejemplo.esquema case final esquema?)
+            _estrofa(esquema)
+          else if (ejemplo.pareado)
             _pareado(trozos, titular(c.tinta, 18).copyWith(height: 1.4))
           else
             Text.rich(
@@ -219,6 +257,7 @@ class _TallerVistaState extends State<_TallerVista> {
   Widget build(BuildContext context) {
     final c = Colores.de(context);
     final campos = widget.taller.campos;
+    final renglones = widget.taller.renglones;
     return Tarjeta(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -232,21 +271,33 @@ class _TallerVistaState extends State<_TallerVista> {
               padding: const EdgeInsets.only(top: 14),
               child: TextField(
                 controller: _campos[i],
-                maxLength: 80,
-                textInputAction: i + 1 < campos.length
+                maxLength: 80 * renglones,
+                minLines: renglones,
+                // Los versos largos ocupan más de un renglón en pantalla.
+                maxLines: renglones == 1 ? 1 : renglones + 4,
+                textCapitalization: renglones == 1
+                    ? TextCapitalization.none
+                    : TextCapitalization.sentences,
+                textInputAction: renglones > 1
+                    ? TextInputAction.newline
+                    : i + 1 < campos.length
                     ? TextInputAction.next
                     : TextInputAction.done,
                 onChanged: (_) {
                   if (_revision != null) setState(() => _revision = null);
                 },
-                onSubmitted: i + 1 < campos.length ? null : (_) => _revisar(),
+                onSubmitted: renglones > 1 || i + 1 < campos.length
+                    ? null
+                    : (_) => _revisar(),
                 style: TextStyle(fontSize: 17, color: c.tinta),
                 cursorColor: c.rima,
                 decoration: decorarCampo(
                   c,
                   etiqueta: campo.etiqueta,
-                  ejemplo: 'Ej.: ${campo.ejemplo}',
-                ),
+                  ejemplo: renglones == 1
+                      ? 'Ej.: ${campo.ejemplo}'
+                      : 'Un verso por renglón',
+                ).copyWith(alignLabelWithHint: true),
               ),
             ),
           const SizedBox(height: 14),
@@ -264,6 +315,11 @@ class _TallerVistaState extends State<_TallerVista> {
                   estilo: titular(c.tinta, 18).copyWith(height: 1.4),
                   tramos: tramos,
                 ),
+              ),
+            if (r.estrofa.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: EstrofaVista(r.estrofa, medidas: true),
               ),
             Padding(
               padding: const EdgeInsets.only(top: 14),

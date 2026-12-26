@@ -16,7 +16,8 @@ internet.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
-- **Aprende** (`lib/aprende/lecciones.dart`): lecciones de recursos literarios con
+- **Aprende** (`lib/aprende/`): lecciones de recursos literarios y estructuras
+  poéticas (décima, copla, soneto…) con
   ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
   (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
@@ -56,6 +57,7 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
    pintarlas del mismo color.
    `lib/cerebro/estrofa.dart` separa en versos lo que se dicta de corrido y decide a
    qué línea le rima cada respuesta: el bot copia el esquema del usuario (AABB, ABAB).
+   `lib/cerebro/estructura.dart` revisa estrofas: esquema de rima y medida.
 3. `lib/cerebro/recursos.dart` contiene los recursos literarios. Cada uno propone
    respuestas con un puntaje. Hoy existen `Rima` y `RimaEsdrujula`; antítesis, calambur y anagrama se
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.
