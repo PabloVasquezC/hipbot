@@ -100,4 +100,28 @@ void main() {
     expect(metrica('dejo la huella'), 5);
     expect(metrica('sal y arena'), 4);
   });
+
+  test('oye las últimas vocales del verso', () {
+    String cierre(String verso) => Cierre.de(verso).vocales.join('-');
+    // Diptongo: manda la vocal fuerte. Hiato: dos sílabas.
+    expect(cierre('se va el tiempo'), 'e-e-o');
+    expect(cierre('cruzo el río'), 'e-i-o');
+    expect(cierre('ella dio'), 'e-a-o');
+    // Sinalefa: una sílaba, salvo delante del último acento.
+    expect(cierre('eso no es nada'), 'e-a-a');
+    expect(cierre('casa enorme'), 'e-o-e');
+    expect(cierre('yo te amé'), 'o-a-e');
+    expect(cierre('te doy mi alma'), 'i-a-a');
+    expect(cierre('sol'), 'o');
+    expect(cierre('xd'), '');
+  });
+
+  test('un cierre se respeta con el mismo acento y las mismas vocales', () {
+    bool respeta(String a, String b) => Cierre.de(a).respetadoPor(Cierre.de(b));
+    expect(respeta('soy de la calle', 'cruzo la base'), isTrue);
+    expect(respeta('soy de la calle', 'quiero que calle'), isFalse);
+    expect(respeta('mi canto', 'mi cantó'), isFalse);
+    expect(respeta('rápido', 'árido'), isTrue);
+    expect(respeta('rápido', 'cántaro'), isFalse);
+  });
 }

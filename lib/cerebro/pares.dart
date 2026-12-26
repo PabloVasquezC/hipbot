@@ -21,6 +21,10 @@ final _trozo = RegExp(
 (List<_Silaba>, int) _silabear(String linea, String Function(String) tildar) {
   final salida = <_Silaba>[];
   var cola = 0;
+  String? previa;
+  var faltan = palabras(linea)
+      .where((p) => analizar(p).vocales.isNotEmpty)
+      .length;
   for (final m in _trozo.allMatches(linea)) {
     final ps = palabras(m[0]!);
     for (final p in ps) {
@@ -31,14 +35,21 @@ final _trozo = RegExp(
       final cortes = palabra.length == m[0]!.length
           ? cortesDeSilaba(palabra)
           : null;
+      faltan--;
+      // En «casa entera», «sa en» se dice como una sola sílaba.
+      final sinalefa =
+          previa != null &&
+          !(faltan == 0 && sonido.tonica == 0) &&
+          seUnen(previa, palabra);
+      previa = palabra;
       for (final (i, vocal) in sonido.vocales.indexed) {
-        salida.add((
-          inicio: m.start + (cortes?[i] ?? 0),
-          fin: cortes != null && i + 1 < cortes.length
-              ? m.start + cortes[i + 1]
-              : m.end,
-          vocal: vocal,
-        ));
+        final fin = cortes != null && i + 1 < cortes.length
+            ? m.start + cortes[i + 1]
+            : m.end;
+        final inicio = i == 0 && sinalefa
+            ? salida.removeLast().inicio
+            : m.start + (cortes?[i] ?? 0);
+        salida.add((inicio: inicio, fin: fin, vocal: vocal));
       }
       cola = sonido.silabas.length - sonido.tonica;
     }
@@ -68,11 +79,9 @@ final _trozo = RegExp(
 
   String vocal(List<_Silaba> s, int i) => s[s.length - 1 - i].vocal;
   bool iguales(int i, int j) => vocal(silabasA, i) == vocal(silabasB, j);
-  // Al final y sin acento, la i suena como e y la u como o.
   bool finales() {
-    const cercana = {'i': 'e', 'u': 'o'};
     final x = vocal(silabasA, 0), y = vocal(silabasB, 0);
-    return (cercana[x] ?? x) == (cercana[y] ?? y);
+    return (vocalCercana[x] ?? x) == (vocalCercana[y] ?? y);
   }
 
   if (colaA != colaB) {

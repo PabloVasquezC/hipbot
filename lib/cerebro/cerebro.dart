@@ -87,11 +87,11 @@ class Cerebro {
         texto: texto,
         palabraFinal: ultima,
         sonido: analizar(ultima),
+        cierre: Cierre.de(texto),
       ));
     }
-    for (final molde in moldes) {
-      final clase = RegExp(r'\{(\w+)\}').firstMatch(molde)![1]!;
-      (_saber.moldes[clase] ??= []).add(molde);
+    for (final molde in moldes.map(Molde.new)) {
+      (_saber.moldes[molde.clase] ??= []).add(molde);
     }
     (datos['clases'] as Map<String, dynamic>).forEach((clase, lista) {
       final todas = (lista as String).split(' ');
@@ -104,7 +104,12 @@ class Cerebro {
             RegExp('^h?[aá]').hasMatch(palabra)) {
           continue;
         }
-        final entrada = (palabra: palabra, clase: clase, puesto: i);
+        final entrada = (
+          palabra: palabra,
+          clase: clase,
+          puesto: i,
+          sonido: sonido,
+        );
         (_saber.porConsonante[sonido.consonante] ??= []).add(entrada);
         (_saber.porAsonante[sonido.asonante] ??= []).add(entrada);
         if (sonido.acentuacion.index >= Acentuacion.esdrujula.index) {
@@ -135,6 +140,7 @@ class Cerebro {
       texto: linea,
       palabraFinal: ultima,
       sonido: analizar(ultima),
+      cierre: Cierre.de(linea, tildar: tildar),
       silabas: metrica(linea),
       crisis: _crisis.hasMatch(sinMarcas(linea)),
     );
@@ -234,19 +240,24 @@ class Cerebro {
     ];
   }
 
-  /// Puntos que se pierden si las palabras no llevan el mismo acento: a una
-  /// esdrújula se le contesta con otra esdrújula.
-  static double _desajuste(Sonido suyo, Sonido mio) {
-    final a = suyo.acentuacion, b = mio.acentuacion;
-    var puntos = 0.0;
-    if (a != b) {
+  /// Puntos por respetar el cierre del usuario. Pesa más que todo lo demás:
+  /// primero el mismo acento, luego las mismas vocales y después las letras.
+  static double _respeto(Lectura suya, Propuesta mia) {
+    final a = suya.cierre, b = mia.cierre;
+    final iguales = a.calzan(b);
+    var puntos = 50.0 * iguales;
+    if (iguales == a.vocales.length) puntos += 150;
+    if (a.acentuacion != b.acentuacion) {
       // Una sobresdrújula sin pareja se conforma con una esdrújula.
-      final cercanas = min(a.index, b.index) >= Acentuacion.esdrujula.index;
-      puntos += cercanas ? 40 : 100;
+      final cercanas =
+          min(a.acentuacion.index, b.acentuacion.index) >=
+          Acentuacion.esdrujula.index;
+      puntos -= cercanas ? 100 : 500;
     }
     // Mejor plural con plural: «romántico» y «ámbitos» suenan algo cojas.
-    if (suyo.consonante.endsWith('s') != mio.consonante.endsWith('s')) {
-      puntos += 12;
+    if (suya.sonido.consonante.endsWith('s') !=
+        mia.sonido.consonante.endsWith('s')) {
+      puntos -= 12;
     }
     return puntos;
   }
@@ -266,9 +277,8 @@ class Cerebro {
         final mia = p.palabraFinal;
         if (mia == suya) continue;
         var puntos = p.puntos + _azar.nextDouble() * 18;
-        puntos -= _desajuste(lectura.sonido, analizar(mia));
-        if (usados.contains(p.texto)) puntos -= 80;
-        if (finales.contains(mia)) puntos -= 25;
+        puntos += _respeto(lectura, p);
+        if (finales.contains(mia)) puntos -= 90;
         if (p.molde != null && moldes.contains(p.molde)) puntos -= 20;
         // «Mando» y «comando» riman, pero suena a repetir la palabra.
         if (mia.endsWith(suya) || suya.endsWith(mia)) puntos -= 20;
@@ -283,7 +293,8 @@ class Cerebro {
     for (final (p, base) in propuestas.take(60)) {
       final iguales = min(5, vocalesEnComun(lectura.texto, p.texto));
       final desfase = min(8, (metrica(p.texto) - lectura.silabas).abs());
-      final puntos = base + 6 * iguales - 1.5 * desfase;
+      var puntos = base + 6 * iguales - 1.5 * desfase;
+      if (usados.contains(p.texto)) puntos -= 300;
       if (puntos > record) {
         record = puntos;
         mejor = p;

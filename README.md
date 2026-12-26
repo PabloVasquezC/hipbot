@@ -51,8 +51,11 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
    Clasifica cada palabra en aguda, llana, esdrújula o sobresdrújula, y el bot
    contesta con la misma clase: a «rápido» le responde «acuático», que además
    repite todas las vocales (á-i-o).
+   `Cierre` guarda las últimas vocales del verso (tres, o todas desde el último
+   acento) y su acentuación, con diptongos, hiatos y sinalefas resueltos.
 2. `lib/cerebro/cerebro.dart` lee la línea: repone tildes (por
-   diccionario y por reglas de terminación) y elige la mejor propuesta.
+   diccionario y por reglas de terminación) y elige la mejor propuesta. Manda respetar el `Cierre` del usuario; entre las que lo
+   respetan, prefiere la rima consonante.
    `lib/cerebro/pares.dart` empareja las sílabas que riman entre dos líneas para
    pintarlas del mismo color.
    `lib/cerebro/estrofa.dart` separa en versos lo que se dicta de corrido y decide a

@@ -103,4 +103,51 @@ void main() {
     expect(c.responder('a veces me quiero morir')!.crisis, isTrue);
     expect(c.responder('me quiero morir de la risa')!.crisis, isFalse);
   });
+
+  test('respeta las últimas vocales y el acento de cada línea', () {
+    final c = cerebro();
+    const cierres = {
+      'yo aprendi': 'a-e-i (aguda)',
+      'no hay nadie como tú': 'o-o-u (aguda)',
+      'soy el rey de la calle': 'a-a-e (llana)',
+      'mi vida es un poema': 'o-e-a (llana)',
+      'me siento vacio': 'a-i-o (llana)',
+      'la noche está fría': 'a-i-a (llana)',
+      'rimo muy rapido': 'a-i-o (esdrújula)',
+      'esto lleva cúrcuma': 'u-u-a (esdrújula)',
+      'apaga el teléfono': 'e-o-o (esdrújula)',
+      'cuéntamelo': 'e-a-e-o (sobresdrújula)',
+      'repítemelo': 'i-e-e-o (sobresdrújula)',
+      'traigo buen flow': 'o-e-o (aguda)',
+      'tengo 20 años': 'e-a-o (llana)', //
+    };
+    cierres.forEach((linea, cierre) {
+      final suyo = Cierre.de(linea, tildar: c.tildar);
+      expect('$suyo', cierre, reason: linea);
+      final texto = c.responder(linea)!.texto;
+      expect(suyo.respetadoPor(Cierre.de(texto)), isTrue, reason: texto);
+    });
+  });
+
+  test('en 4x4 y 8x8 cada verso respeta el cierre de una línea', () {
+    final c = cerebro(), historial = <Respuesta>[];
+    const lineas = [
+      'yo vengo de abajo', 'me mato en el trabajo', //
+      'no le temo a nadie', 'soy dueño de la calle',
+      'me levanto temprano', 'con el micro en la mano',
+      'tú no tienes flow', 'yo soy el dueño del show',
+    ];
+    for (final turno in [lineas.sublist(0, 4), lineas.sublist(4), lineas]) {
+      final r = c.contestar(turno, historial, turno.length);
+      expect(r.versos, hasLength(turno.length));
+      for (final v in r.versos) {
+        expect(
+          turno.any((l) => Cierre.de(l).respetadoPor(Cierre.de(v.texto))),
+          isTrue,
+          reason: v.texto,
+        );
+      }
+      historial.addAll(r.versos);
+    }
+  });
 }
