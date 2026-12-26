@@ -44,6 +44,44 @@ void main() {
     );
   });
 
+  test('a una esdrújula le contesta con otra esdrújula', () {
+    final c = cerebro();
+    const lineas = [
+      'mi flow es muy rápido', 'nado en lo acuatico', 'esto lleva cúrcuma',
+      'me visto de púrpura', 'quiero un helado de lúcuma', 'escuchame',
+      'apaga el teléfono', 'vengo de otro océano', 'nosotros ganabamos',
+      'me gustan los plátanos', 'tu verso es ridículo', //
+    ];
+    for (final linea in lineas) {
+      final r = c.responder(linea)!;
+      expect(r.acentuacion, Acentuacion.esdrujula, reason: linea);
+      expect(
+        analizar(r.palabraFinal!).vocalesFinales,
+        analizar(r.palabraUsuario!).vocalesFinales,
+        reason: '$linea: ${r.texto}',
+      );
+    }
+  });
+
+  test('una batalla larga en esdrújulas no se queda sin rimas', () {
+    final c = cerebro(), historial = <Respuesta>[];
+    for (var i = 0; i < 10; i++) {
+      historial.add(c.responder('rimo muy rápido', historial)!);
+    }
+    expect({for (final r in historial) r.palabraFinal}, hasLength(10));
+    expect(
+      historial.map((r) => r.acentuacion),
+      everyElement(Acentuacion.esdrujula),
+    );
+  });
+
+  test('una llana o una aguda no recibe esdrújulas', () {
+    final c = cerebro();
+    for (final l in ['quiero una pizza', 'dame un respiro', 'tomo un café']) {
+      expect(c.responder(l)!.acentuacion, isNotNull, reason: l);
+    }
+  });
+
   test('repone tildes que el usuario no escribe', () {
     expect(cerebro().leer('esta es mi cancion')!.palabraFinal, 'canción');
   });

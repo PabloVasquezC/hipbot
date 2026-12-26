@@ -39,6 +39,38 @@ void main() {
     expect(tipoDeRima('papá', 'papa'), isNull);
   });
 
+  test('clasifica por acento y compara todas las vocales', () {
+    const casos = {
+      'canción': Acentuacion.aguda,
+      'historia': Acentuacion.llana,
+      'árbol': Acentuacion.llana,
+      'rápido': Acentuacion.esdrujula,
+      'línea': Acentuacion.esdrujula,
+      'cántamelo': Acentuacion.sobresdrujula,
+    };
+    casos.forEach((p, a) => expect(analizar(p).acentuacion, a, reason: p));
+    for (final p in ['cúrcuma', 'púrpura', 'lúcuma']) {
+      expect(analizar(p).vocalesFinales, 'u-u-a');
+    }
+    for (final p in ['rápido', 'acuático']) {
+      expect(analizar(p).vocalesFinales, 'a-i-o');
+    }
+  });
+
+  test('repone la tilde que pide la terminación', () {
+    const casos = {
+      'acuatico': 'acuático', 'rapidisima': 'rapidísima',
+      'cantabamos': 'cantábamos', 'tendriamos': 'tendríamos',
+      'mirandote': 'mirándote', 'repitemelo': 'repítemelo',
+      'cuentamelo': 'cuéntamelo', 'meditacion': 'meditación',
+      // Estas no llevan tilde.
+      'caramelo': 'caramelo', 'gemelo': 'gemelo', 'critico': 'critico',
+      'cambiamos': 'cambiamos', 'mando': 'mando', 'cuando': 'cuando',
+      'bonita': 'bonita', 'gato': 'gato', //
+    };
+    casos.forEach((p, esperada) => expect(ponerTilde(p), esperada));
+  });
+
   test('limpia el texto y lee números', () {
     expect(palabras('¡Holaaaa, tengo 21!'), ['hola', 'tengo', 'veintiuno']);
     expect(palabras('cancio\u0301n'), ['canción']);
@@ -51,6 +83,7 @@ void main() {
     expect(metrica('la rima me llama'), 6);
     expect(metrica('volverán las oscuras golondrinas'), 11);
     expect(metrica('yo canto una canción'), 7);
+    expect(metrica('yo rimo rápido'), 5);
     expect(vocalesEnComun('la casa vacía', 'la fama tardía'), 6);
   });
 

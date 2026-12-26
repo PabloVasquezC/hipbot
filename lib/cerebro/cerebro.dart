@@ -75,6 +75,14 @@ class Respuesta {
   /// Sílabas finales que comparten vocal con la línea del usuario.
   final int silabas;
   final bool crisis;
+
+  /// La clase de acento que comparten las dos palabras, o null si no coincide.
+  Acentuacion? get acentuacion {
+    final mia = palabraFinal, suya = palabraUsuario;
+    if (mia == null || suya == null) return null;
+    final a = analizar(mia).acentuacion;
+    return a == analizar(suya).acentuacion ? a : null;
+  }
 }
 
 class Cerebro {
@@ -101,7 +109,9 @@ class Cerebro {
       for (var i = 0; i < todas.length; i++) {
         final palabra = todas[i], sonido = analizar(palabra);
         if (_vacias.contains(palabra)) continue;
-        if (clase.startsWith('n') && palabra.length > 3) _temas.add(palabra);
+        if (RegExp('^n[mf]').hasMatch(clase) && palabra.length > 3) {
+          _temas.add(palabra);
+        }
         // «La agua» sonaría mal: los femeninos con a tónica no van en moldes.
         if (clase == 'nf' &&
             sonido.tonica == 0 &&
@@ -111,6 +121,9 @@ class Cerebro {
         final entrada = (palabra: palabra, clase: clase, puesto: i);
         (_saber.porConsonante[sonido.consonante] ??= []).add(entrada);
         (_saber.porAsonante[sonido.asonante] ??= []).add(entrada);
+        if (sonido.acentuacion.index >= Acentuacion.esdrujula.index) {
+          (_saber.porVocales[sonido.vocalesFinales] ??= []).add(entrada);
+        }
       }
     });
   }
@@ -122,7 +135,7 @@ class Cerebro {
 
   /// Entiende la línea, o devuelve null si no trae palabras.
   Lectura? leer(String texto) {
-    final ps = [for (final p in palabras(texto)) _tildes[p] ?? p];
+    final ps = [for (final p in palabras(texto)) _tildes[p] ?? ponerTilde(p)];
     if (ps.isEmpty) return null;
     // «Te gané xd» rima con «gané»: lo que no tiene vocales no se pronuncia.
     final ultima = ps.lastWhere(
@@ -183,6 +196,23 @@ class Cerebro {
     );
   }
 
+  /// Puntos que se pierden si las palabras no llevan el mismo acento: a una
+  /// esdrújula se le contesta con otra esdrújula.
+  static double _desajuste(Sonido suyo, Sonido mio) {
+    final a = suyo.acentuacion, b = mio.acentuacion;
+    var puntos = 0.0;
+    if (a != b) {
+      // Una sobresdrújula sin pareja se conforma con una esdrújula.
+      final cercanas = min(a.index, b.index) >= Acentuacion.esdrujula.index;
+      puntos += cercanas ? 40 : 100;
+    }
+    // Mejor plural con plural: «romántico» y «ámbitos» suenan algo cojas.
+    if (suyo.consonante.endsWith('s') != mio.consonante.endsWith('s')) {
+      puntos += 12;
+    }
+    return puntos;
+  }
+
   Propuesta? _elegir(Lectura lectura, List<Respuesta> historial) {
     final suya = lectura.palabraFinal;
     final usados = {for (final h in historial) h.texto};
@@ -196,6 +226,7 @@ class Cerebro {
         final mia = p.palabraFinal;
         if (mia == suya) continue;
         var puntos = p.puntos + _azar.nextDouble() * 18;
+        puntos -= _desajuste(lectura.sonido, analizar(mia));
         if (usados.contains(p.texto)) puntos -= 80;
         if (finales.contains(mia)) puntos -= 25;
         // «Mando» y «comando» riman, pero suena a repetir la palabra.

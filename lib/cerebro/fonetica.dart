@@ -150,6 +150,28 @@ List<Fonema> _fonemas(String palabra) {
   return salida;
 }
 
+/// Clase de palabra según dónde lleva el acento, contando desde el final.
+///
+/// En una rima importa tanto como las letras: «rápido» pide «acuático», no
+/// «vestido», porque el golpe de voz cae en el mismo lugar.
+enum Acentuacion {
+  /// Última sílaba: canción.
+  aguda('aguda'),
+
+  /// Penúltima: calle.
+  llana('llana'),
+
+  /// Antepenúltima: rápido.
+  esdrujula('esdrújula'),
+
+  /// Antes de la antepenúltima: cántamelo.
+  sobresdrujula('sobresdrújula');
+
+  const Acentuacion(this.nombre);
+
+  final String nombre;
+}
+
 /// Una palabra analizada por cómo suena.
 class Sonido {
   const Sonido({
@@ -171,8 +193,16 @@ class Sonido {
   /// Todos los sonidos desde la vocal acentuada.
   final String consonante;
 
-  /// Solo las vocales desde la acentuada.
+  /// Las vocales desde la acentuada, según la regla de la rima asonante: en las
+  /// esdrújulas no cuentan las sílabas del medio.
   final String asonante;
+
+  Acentuacion get acentuacion =>
+      Acentuacion.values[(silabas.length - 1 - tonica).clamp(0, 3)];
+
+  /// Todas las vocales desde la acentuada, incluidas las del medio: á-i-o.
+  /// Dos esdrújulas que coinciden aquí suenan mucho más parecidas.
+  String get vocalesFinales => vocales.skip(tonica).join('-');
 }
 
 final _grupo = RegExp(r'^([pbkgf][lr]|[td]r)$');
@@ -305,9 +335,12 @@ int metrica(String linea) {
       total--; // sinalefa
     }
   }
-  final trasTonica = sonidos.last.silabas.length - 1 - sonidos.last.tonica;
-  if (trasTonica == 0) return total + 1;
-  return trasTonica >= 2 ? total - 1 : total;
+  return switch (sonidos.last.acentuacion) {
+    Acentuacion.aguda => total + 1,
+    Acentuacion.llana => total,
+    Acentuacion.esdrujula => total - 1,
+    Acentuacion.sobresdrujula => total - 2,
+  };
 }
 
 /// Desde qué letra suena la rima, para destacarla en pantalla.
@@ -321,4 +354,55 @@ int inicioDeRima(String palabra) {
     }
   }
   return 0;
+}
+
+/// Terminaciones que en español siempre llevan tilde, con la vocal acentuada
+/// marcada. Sirven para palabras que no están en el diccionario.
+final _reglasDeTilde = [
+  // rapidísimo, cantábamos, tendríamos, tuviéramos, viviésemos
+  (RegExp(r'^(.+)i(sim[oa]s?)$'), 'í'),
+  (RegExp(r'^(.+)a(bamos)$'), 'á'),
+  (RegExp(r'^(.+[aeid]r)i(amos)$'), 'í'),
+  (RegExp(r'^(.+i)e([rs][ae]mos)$'), 'é'),
+  // acuático, estético, robótico, artístico, biólogo, geográfico, kilómetro
+  (RegExp(r'^(.{2,})a(tic[oa]s?)$'), 'á'),
+  (RegExp(r'^(.{2,})e(tic[oa]s?)$'), 'é'),
+  (RegExp(r'^(.{2,})o(tic[oa]s?)$'), 'ó'),
+  (RegExp(r'^(.{2,})i(stic[oa]s?)$'), 'í'),
+  (RegExp(r'^(.{2,})o(log[oa]s?|logic[oa]s?|nic[oa]s?|metros?)$'), 'ó'),
+  (RegExp(r'^(.+gr)a(fic[oa]s?)$'), 'á'),
+  // mirándolo, diciéndomelo
+  (RegExp(r'^(.+)a(ndo(?:(?:me|te|se|nos)(?:l[oae]s?)?|l[oae]s?))$'), 'á'),
+  (RegExp(r'^(.+[iy])e(ndo(?:(?:me|te|se|nos)(?:l[oae]s?)?|l[oae]s?))$'), 'é'),
+  // canción, decisión, conexión
+  (RegExp(r'^(.+[csx]i)o(n)$'), 'ó'),
+];
+
+/// Verbos que terminan igual que una esdrújula y son llanos: «yo critico».
+final _llanasPorVerbo = RegExp(
+  r'(practic|platic|critic|autentic|domestic|diagnostic|pronostic|pellizc)',
+);
+
+final _dosPronombres = RegExp(r'^(.+[aeiou])(?:me|te|se|nos)l[oa]s?$');
+
+/// Repone la tilde que exige la terminación de la palabra, si le falta.
+String ponerTilde(String palabra) {
+  if (RegExp('[áéíóú]').hasMatch(palabra) ||
+      _llanasPorVerbo.hasMatch(palabra)) {
+    return palabra;
+  }
+  for (final (terminacion, vocal) in _reglasDeTilde) {
+    final m = terminacion.firstMatch(palabra);
+    if (m != null) return '${m[1]}$vocal${m[2]}';
+  }
+  // Un verbo con dos pronombres conserva su acento: repite, repítemelo.
+  final m = _dosPronombres.firstMatch(palabra);
+  if (m != null && !palabra.startsWith('caramel')) {
+    final verbo = m[1]!, donde = inicioDeRima(verbo);
+    final vocal = _tildes.entries.where((t) => t.value == verbo[donde]);
+    if (analizar(verbo).silabas.length > 1 && vocal.isNotEmpty) {
+      return palabra.replaceRange(donde, donde + 1, vocal.first.key);
+    }
+  }
+  return palabra;
 }

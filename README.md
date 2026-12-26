@@ -28,10 +28,14 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 1. `lib/cerebro/fonetica.dart` pasa cada palabra a sonidos: separa sílabas, ubica el
    acento y calcula sus claves de rima consonante y asonante. También mide la
    métrica del verso y cuántas sílabas finales coinciden (multisilábica).
-2. `lib/cerebro/cerebro.dart` lee la línea: repone tildes, detecta la intención
+   Clasifica cada palabra en aguda, llana, esdrújula o sobresdrújula, y el bot
+   contesta con la misma clase: a «rápido» le responde «acuático», que además
+   repite todas las vocales (á-i-o).
+2. `lib/cerebro/cerebro.dart` lee la línea: repone tildes (por
+   diccionario y por reglas de terminación), detecta la intención
    (saludo, pregunta, ataque, ego, cariño) y el tema, y elige la mejor propuesta.
 3. `lib/cerebro/recursos.dart` contiene los recursos literarios. Cada uno propone
-   respuestas con un puntaje. Hoy existe `Rima`; antítesis, calambur y anagrama se
+   respuestas con un puntaje. Hoy existen `Rima` y `RimaEsdrujula`; antítesis, calambur y anagrama se
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.
 4. `lib/cerebro/versos.dart` es el repertorio: remates, moldes y entradas. Agregar
    una línea basta para que el bot la use.
@@ -42,6 +46,7 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 bajo CC BY-SA 4.0. Deriva de:
 
 - [UD Spanish AnCora](https://github.com/UniversalDependencies/UD_Spanish-AnCora), CC BY 4.0
+- `herramientas/esdrujulas.txt`, una lista propia de esdrújulas
 - [FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC BY-SA 4.0
 
 Las fuentes Bowlby One y Rubik usan la licencia SIL Open Font License 1.1.

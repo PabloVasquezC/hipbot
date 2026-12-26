@@ -395,7 +395,7 @@ class _TurnoVista extends StatelessWidget {
               children: [
                 if (rima != null)
                   Text(
-                    _explicar(rima, r.silabas),
+                    _explicar(r),
                     style: TextStyle(fontSize: 14, color: c.tinta),
                   ),
                 if (onOtraRima != null)
@@ -420,6 +420,15 @@ class _TurnoVista extends StatelessWidget {
     );
   }
 
-  static String _explicar(TipoRima rima, int silabas) =>
-      'Rima ${rima.name}${silabas >= 3 ? ' multisilábica' : ''}';
+  /// Por ejemplo: «Rima asonante esdrújula».
+  static String _explicar(Respuesta r) {
+    final acento = r.acentuacion;
+    return [
+      'Rima ${r.rima!.name}',
+      if (acento != null && acento.index >= Acentuacion.esdrujula.index)
+        acento.nombre
+      else if (r.silabas >= 3)
+        'multisilábica',
+    ].join(' ');
+  }
 }

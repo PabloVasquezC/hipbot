@@ -1,10 +1,11 @@
 """Crea src/lexico.json a partir de dos fuentes abiertas.
 
 Uso: python3 crear_lexico.py CARPETA_ANCORA es_50k.txt salida.json
+- esdrujulas.txt (junto a este archivo): esdrújulas escritas a mano.
 - UD_Spanish-AnCora (*.conllu): categoría, género y número de cada palabra. CC BY 4.0.
 - FrequencyWords es_50k.txt: qué tan común es cada palabra. CC BY-SA 4.0.
 """
-import collections, glob, json, re, sys, unicodedata
+import collections, glob, json, pathlib, re, sys, unicodedata
 
 carpeta, archivo_frec, salida = sys.argv[1:]
 frec = {}
@@ -13,7 +14,23 @@ for linea in open(archivo_frec, encoding="utf8"):
     if re.fullmatch("[a-záéíóúüñ]+", palabra):
         frec[palabra] = int(n)
 
+sin_marca = lambda p: "".join(ch for ch in unicodedata.normalize("NFD", p) if not unicodedata.combining(ch))
+
 MINIMO_FRECUENCIA = 900   # deja fuera palabras que casi nadie usa al hablar
+MINIMO_ESDRUJULA = 200    # hay pocas, así que se aceptan menos comunes
+VOCAL_TILDE = re.compile("[áéíóú]")
+
+
+def es_esdrujula(palabra):
+    """Tilde seguida de al menos dos grupos de vocales: rá-pi-do, cén-tri-co, lí-nea."""
+    m = VOCAL_TILDE.search(palabra)
+    if not m or palabra.endswith("mente"):
+        return False
+    resto = palabra[m.end():]
+    # Un diptongo cuenta como una sola sílaba (historia no, línea sí).
+    return len(re.findall("[iu]?[aeo][iu]?|[iu]+", resto)) >= 2
+
+
 # Palabras delicadas que no deben salir por azar en una burla.
 VETADAS = re.compile(
     r"^(viola|viol[oóa]|suicid|asesin|muert|muri|matar|mata|matan|maté|mató|nazi|negr[oa]s?$|jud[ií]|gitan|"
@@ -25,7 +42,12 @@ VETADAS = re.compile(
     r"palestin|israel|estadounid|american|norteameric|frances|japon|británic|ingles|alem[aá]n|polac|rus[oa]s?$|orient|"
     r"mexican|chilen|argentin|colomb|cuban|venezol|peruan|boliv|brasil|español|italian|grieg|europe|soviét|turc|"
     r"vícti|herid|explosiv|dispar|bala|arma|guerr|atenta|"
+    r"islam|satan|esquizo|prostib|narco|alcohol|indigen|aborigen|psiquiat|quirurg|inmunol|lacte|generalisimo|"
     r"secuestr|genoc|holoc|racis|inmigr|refugi|sepult|cruc)", re.I)
+
+# Verbos que no deben salir con pronombre: «mátalo», «cógeme».
+VERBOS_VETADOS = re.compile(r"^(mat|jod|cog|met|chup|toc|desnud|dispar|golpe|peg|cort|quem|tir[ae]te|abr[ae]t|com[ea]me|castig|odi|demand|muer|mor|pierd|acos|mint|desead|dese|ama|cas|acuest|acost|amenaz)")
+vetada = lambda p: VETADAS.match(p) or VETADAS.match(sin_marca(p))
 
 cuentas = collections.defaultdict(collections.Counter)
 for ruta in glob.glob(carpeta + "/*.conllu"):
@@ -50,17 +72,41 @@ for ruta in glob.glob(carpeta + "/*.conllu"):
 
 clases = collections.defaultdict(list)
 for palabra, cs in cuentas.items():
-    if frec.get(palabra, 0) < MINIMO_FRECUENCIA or len(palabra) < 3 or VETADAS.match(palabra):
+    minimo = MINIMO_ESDRUJULA if es_esdrujula(palabra) else MINIMO_FRECUENCIA
+    if frec.get(palabra, 0) < minimo or len(palabra) < 3 or vetada(palabra):
         continue
     total = sum(cs.values())
     for clase, n in cs.items():
         if n >= 2 and n / total >= 0.25:
             clases[clase].append(palabra)
+
+# Verbo con pronombre pegado: casi siempre esdrújula. Clases: g_lo (mirándolo),
+# i_me (escúchame), etc. El imperativo de tú coincide con la tercera persona.
+presente = {sin_marca(p) for p, cs in cuentas.items() if cs["v3"]}
+for palabra, n in frec.items():
+    m = re.fullmatch("(.+?)(lo|la|me|te)", palabra)
+    if not m or n < MINIMO_ESDRUJULA or not es_esdrujula(palabra) or vetada(palabra) or VERBOS_VETADOS.match(sin_marca(palabra)):
+        continue
+    base = sin_marca(m[1])
+    if re.search("(ando|iendo|yendo)$", base):
+        clases["g_" + m[2]].append(palabra)
+    elif base in presente:
+        clases["i_" + m[2]].append(palabra)
+for palabra, n in frec.items():
+    if n >= 100 and re.search("(ába|ía)mos$", palabra) and not vetada(palabra) and not VERBOS_VETADOS.match(sin_marca(palabra)):
+        clases["nosotros"].append(palabra)
+
+for linea in open(pathlib.Path(__file__).with_name("esdrujulas.txt"), encoding="utf8"):
+    if linea.strip() and not linea.startswith("#"):
+        clase, lista = linea.split(":")
+        propias = dict.fromkeys(lista.split())
+        clases[clase] += [p for p in propias if p not in clases[clase]]
+        for p in propias:
+            frec.setdefault(p, 300)
 for lista in clases.values():
     lista.sort(key=lambda p: -frec[p])
 
 # "cancion" -> "canción": solo cuando la forma con tilde o ñ es claramente la normal.
-sin_marca = lambda p: "".join(ch for ch in unicodedata.normalize("NFD", p) if not unicodedata.combining(ch))
 tildes = {}
 for palabra, n in frec.items():
     simple = sin_marca(palabra)

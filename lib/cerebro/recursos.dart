@@ -55,6 +55,9 @@ class Saber {
   final Map<String, List<String>> moldes = {};
   final Map<String, List<Entrada>> porConsonante = {};
   final Map<String, List<Entrada>> porAsonante = {};
+
+  /// Solo esdrújulas y sobresdrújulas, por todas sus vocales: á-i-o.
+  final Map<String, List<Entrada>> porVocales = {};
 }
 
 abstract class Recurso {
@@ -63,6 +66,35 @@ abstract class Recurso {
   Iterable<Propuesta> proponer(Lectura lectura, Saber saber);
 }
 
+/// Versos y palabras del bot que cumplen una clave de rima.
+Iterable<Propuesta> _buscar(
+  Saber saber, {
+  required TipoRima tipo,
+  required double base,
+  required bool Function(Sonido) coincide,
+  required Iterable<Entrada> lexico,
+}) sync* {
+  for (final r in saber.remates) {
+    if (coincide(r.sonido)) {
+      // Un remate escrito a mano vale más que un molde rellenado.
+      yield Propuesta(r.texto, r.palabraFinal, base + 30, tipo);
+    }
+  }
+  for (final e in lexico) {
+    // Las palabras menos comunes pierden puntos de a poco.
+    final puntos = base - min(14, e.puesto / 90);
+    for (final molde in saber.moldes[e.clase] ?? const <String>[]) {
+      yield Propuesta(
+        molde.replaceFirst('{${e.clase}}', e.palabra),
+        e.palabra,
+        puntos,
+        tipo,
+      );
+    }
+  }
+}
+
+/// La misma terminación desde la vocal acentuada, o al menos sus vocales.
 class Rima extends Recurso {
   const Rima(this.tipo, this.base);
 
@@ -70,34 +102,43 @@ class Rima extends Recurso {
   final double base;
 
   @override
-  Iterable<Propuesta> proponer(Lectura lectura, Saber saber) sync* {
+  Iterable<Propuesta> proponer(Lectura lectura, Saber saber) {
     final esConsonante = tipo == TipoRima.consonante;
     String clave(Sonido s) => esConsonante ? s.consonante : s.asonante;
     final buscada = clave(lectura.sonido);
-
-    for (final r in saber.remates) {
-      if (clave(r.sonido) == buscada) {
-        // Un remate escrito a mano vale más que un molde rellenado.
-        yield Propuesta(r.texto, r.palabraFinal, base + 30, tipo);
-      }
-    }
     final lexico = esConsonante ? saber.porConsonante : saber.porAsonante;
-    for (final e in lexico[buscada] ?? const <Entrada>[]) {
-      // Las palabras menos comunes pierden puntos de a poco.
-      final puntos = base - min(14, e.puesto / 90);
-      for (final molde in saber.moldes[e.clase] ?? const <String>[]) {
-        yield Propuesta(
-          molde.replaceFirst('{${e.clase}}', e.palabra),
-          e.palabra,
-          puntos,
-          tipo,
-        );
-      }
-    }
+    return _buscar(
+      saber,
+      tipo: tipo,
+      base: base,
+      coincide: (s) => clave(s) == buscada,
+      lexico: lexico[buscada] ?? const [],
+    );
+  }
+}
+
+/// Esdrújula con esdrújula repitiendo todas las vocales: rápido y acuático.
+class RimaEsdrujula extends Recurso {
+  const RimaEsdrujula(this.base);
+
+  final double base;
+
+  @override
+  Iterable<Propuesta> proponer(Lectura lectura, Saber saber) {
+    final suyo = lectura.sonido;
+    if (suyo.acentuacion.index < Acentuacion.esdrujula.index) return const [];
+    return _buscar(
+      saber,
+      tipo: TipoRima.asonante,
+      base: base,
+      coincide: (s) => s.vocalesFinales == suyo.vocalesFinales,
+      lexico: saber.porVocales[suyo.vocalesFinales] ?? const [],
+    );
   }
 }
 
 const recursos = <Recurso>[
   Rima(TipoRima.consonante, 100),
+  RimaEsdrujula(85),
   Rima(TipoRima.asonante, 30),
 ];
