@@ -4,9 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// El bot: un parlante portátil con ojos de altavoz y boca de casetera.
 class Robot extends StatefulWidget {
-  const Robot({super.key, required this.hablando});
+  const Robot({
+    super.key,
+    required this.hablando,
+    this.color = const Color(0xFF2560D8),
+  });
 
   final bool hablando;
+
+  /// El color de los ojos, que distingue a cada rival.
+  final Color color;
 
   @override
   State<Robot> createState() => _RobotState();
@@ -54,18 +61,19 @@ class _RobotState extends State<Robot> with SingleTickerProviderStateMixin {
       animation: _ritmo,
       builder: (_, _) => CustomPaint(
         size: Size.infinite,
-        painter: _PintorRobot(_ritmo.value, widget.hablando),
+        painter: _PintorRobot(_ritmo.value, widget.hablando, widget.color),
       ),
     ),
   );
 }
 
 class _PintorRobot extends CustomPainter {
-  _PintorRobot(this.t, this.hablando);
+  _PintorRobot(this.t, this.hablando, this.color);
 
   /// Avance del compás, de 0 a 1.
   final double t;
   final bool hablando;
+  final Color color;
 
   static const _negro = Color(0xFF121318);
   static const _carcasa = Color(0xFF2C2E36);
@@ -135,7 +143,7 @@ class _PintorRobot extends CustomPainter {
     canvas
       ..drawCircle(c, 53, _p(_metal))
       ..drawCircle(c, 47, _p(_negro))
-      ..drawCircle(c, 36 + 4 * golpe, _p(const Color(0xFF2560D8)))
+      ..drawCircle(c, 36 + 4 * golpe, _p(color))
       ..drawCircle(c, 27 + 3 * golpe, _p(_blanco))
       ..drawCircle(c + const Offset(0, 3), 14, _p(_negro))
       ..drawCircle(c + const Offset(5, -3), 5, _p(_blanco));
@@ -187,5 +195,5 @@ class _PintorRobot extends CustomPainter {
 
   @override
   bool shouldRepaint(_PintorRobot otro) =>
-      otro.t != t || otro.hablando != hablando;
+      otro.t != t || otro.hablando != hablando || otro.color != color;
 }

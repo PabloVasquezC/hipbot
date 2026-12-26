@@ -1,7 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "",
+  "installCommand": "bash herramientas/bajar_voz.sh",
   "buildCommand": "bash herramientas/compilar_web.sh",
-  "outputDirectory": "build/web"
+  "outputDirectory": "build/web",
+  "functions": {
+    "api/voz.py": {
+      "includeFiles": "api/_modelo/**",
+      "excludeFiles": "{android,assets,build,herramientas,ios,lib,test,web}/**",
+      "maxDuration": 30
+    }
+  }
 }
