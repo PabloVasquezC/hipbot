@@ -2,6 +2,7 @@
 /// usuario. La web usa el navegador directamente y los teléfonos, plugins.
 library;
 
+import '../cerebro/estrofa.dart';
 import 'voz_nativa.dart' if (dart.library.js_interop) 'voz_web.dart';
 
 /// Por qué no se pudo escuchar al usuario.
@@ -57,11 +58,16 @@ abstract class Voz {
   /// Dice el texto y termina cuando se calla. Si no hay voz, termina igual.
   Future<void> decir(String texto, {bool rapeando = true});
 
-  /// Escucha un verso, hasta la primera pausa larga. Devuelve null si no oyó
-  /// nada y lanza [FallaDeVoz] si no pudo escuchar.
-  Future<String?> escuchar(void Function(String parcial) alOir);
+  /// Escucha un turno, hasta la primera pausa larga. Con [lineas], espera más
+  /// si todavía faltan. Lo que se dijo entre pausas cortas va en renglones
+  /// aparte. Devuelve null si no oyó nada y lanza [FallaDeVoz] si no pudo
+  /// escuchar.
+  Future<String?> escuchar(
+    void Function(String parcial) alOir, {
+    int lineas = 1,
+  });
 
-  /// Da el verso por terminado sin esperar la pausa.
+  /// Da el turno por terminado sin esperar la pausa.
   void cerrarVerso();
 
   /// Corta la voz del bot y deja de escuchar. La base sigue.
@@ -86,8 +92,33 @@ Duration topeAlDecir(String texto) =>
 /// Si nadie habla en este tiempo, se deja de escuchar.
 const esperaSinVoz = Duration(seconds: 12);
 
-/// El silencio que cierra un verso.
+/// El silencio que cierra un turno completo.
 const pausaDeCierre = Duration(milliseconds: 1800);
+
+/// El que lo cierra si faltan líneas: algo más de un compás para pensar.
+const pausaAMedias = Duration(milliseconds: 3500);
+
+/// Cuánto silencio esperar tras [oido] si el turno es de [lineas].
+Duration pausaTras(String oido, int lineas) =>
+    lineas == 1 || partirVersos(oido).length >= lineas
+    ? pausaDeCierre
+    : pausaAMedias;
+
+/// Une en renglones lo que el micrófono entregó por partes. Chrome en Android
+/// repite en cada parte lo anterior: ahí queda solo la última versión.
+String unirPartes(Iterable<String> partes) {
+  final salida = <String>[];
+  for (final parte in partes) {
+    final texto = parte.trim();
+    if (texto.isEmpty) continue;
+    if (salida.isNotEmpty &&
+        '$texto '.toLowerCase().startsWith('${salida.last} '.toLowerCase())) {
+      salida.removeLast();
+    }
+    salida.add(texto);
+  }
+  return salida.join('\n');
+}
 
 /// Los acentos preferidos para el bot, del más cercano al más lejano.
 const _acentos = ['es-419', 'es-us', 'es-mx', 'es-cl', 'es-co', 'es-ar', 'es'];

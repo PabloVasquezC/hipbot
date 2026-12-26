@@ -135,27 +135,52 @@ class VozWeb implements Voz {
   // El oído
 
   @override
-  Future<String?> escuchar(void Function(String parcial) alOir) {
+  Future<String?> escuchar(
+    void Function(String parcial) alOir, {
+    int lineas = 1,
+  }) {
     final verso = _verso = Completer<String?>();
     _oidoHasta = '';
+    _abrirOido(verso, alOir, lineas);
+    return verso.future;
+  }
+
+  /// Enciende el micrófono. Algunos navegadores lo apagan en cada pausa: se
+  /// vuelve a encender hasta que el silencio cierre el turno.
+  void _abrirOido(
+    Completer<String?> verso,
+    void Function(String parcial) alOir,
+    int lineas,
+  ) {
+    final antes = _oidoHasta;
 
     void alResultado(web.SpeechRecognitionEvent e) {
       if (_verso != verso) return;
-      final partes = [
-        for (var i = 0; i < e.results.length; i++)
-          e.results.item(i).item(0).transcript.trim(),
-      ];
-      final texto = partes.join(' ').trim();
-      if (texto.isEmpty) return;
-      _oidoHasta = texto;
-      alOir(texto);
+      // Lo que aún puede cambiar llega en pedazos de una misma frase.
+      final firmes = <String>[];
+      var parcial = '';
+      for (var i = 0; i < e.results.length; i++) {
+        final r = e.results.item(i);
+        final texto = r.item(0).transcript.trim();
+        if (r.isFinal) {
+          firmes.add(texto);
+        } else {
+          parcial = '$parcial $texto';
+        }
+      }
+      final nuevo = unirPartes([...firmes, parcial]);
+      if (nuevo.isEmpty) return;
+      _oidoHasta = antes.isEmpty ? nuevo : '$antes\n$nuevo';
+      alOir(_oidoHasta);
       // Safari no siempre avisa que el verso terminó.
       _silencio?.cancel();
-      _silencio = Timer(pausaDeCierre, cerrarVerso);
+      _silencio = Timer(pausaTras(_oidoHasta, lineas), cerrarVerso);
     }
 
     void alFallar(web.SpeechRecognitionErrorEvent e) {
       if (_verso != verso) return;
+      // Un silencio a mitad del turno no lo termina: decide el reloj.
+      if (e.error == 'no-speech' && _oidoHasta.isNotEmpty) return;
       _terminar(switch (e.error) {
         'no-speech' || 'aborted' => null,
         'not-allowed' => Falla.permiso,
@@ -165,21 +190,26 @@ class VozWeb implements Voz {
     }
 
     void alEmpezar(web.Event _) {
-      if (_verso != verso) return;
+      if (_verso != verso || _oidoHasta.isNotEmpty) return;
       // Safari a veces queda sordo sin avisar: no se le espera para siempre.
       _silencio?.cancel();
       _silencio = Timer(esperaSinVoz, cerrarVerso);
     }
 
     void alTerminar(web.Event _) {
-      if (_verso == verso) _terminar();
+      if (_verso != verso) return;
+      if (_oidoHasta.isNotEmpty && (_silencio?.isActive ?? false)) {
+        _abrirOido(verso, alOir, lineas);
+      } else {
+        _terminar();
+      }
     }
 
     final idioma = web.window.navigator.language;
     try {
       _oido = _reconocedor!.callAsConstructor<web.SpeechRecognition>()
         ..lang = idioma.startsWith('es') ? idioma : 'es-MX'
-        ..continuous = false
+        ..continuous = true
         ..interimResults = true
         ..onstart = alEmpezar.toJS
         ..onresult = alResultado.toJS
@@ -190,7 +220,6 @@ class VozWeb implements Voz {
       debugPrint('No se pudo escuchar: $e');
       _terminar(Falla.servicio);
     }
-    return verso.future;
   }
 
   void _terminar([Falla? falla]) {

@@ -1,0 +1,80 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hipbot/cerebro/cerebro.dart';
+import 'package:hipbot/cerebro/estrofa.dart';
+import 'package:hipbot/cerebro/fonetica.dart';
+
+void main() {
+  final cerebro = Cerebro(
+    File('assets/lexico.json').readAsStringSync(),
+    azar: Random(7),
+  );
+
+  test('corta donde rima lo que se dicta de corrido', () {
+    const dictado =
+        'vengo desde abajo con todo mi trabajo nadie me regala nada '
+        'yo gané cada jornada';
+    const versos = [
+      'vengo desde abajo', 'con todo mi trabajo', 'nadie me regala nada',
+      'yo gané cada jornada', //
+    ];
+    expect(partirVersos(dictado, lineas: 4), versos);
+    // Lo que ya viene separado no se toca.
+    expect(partirVersos(versos.join('\n')), versos);
+    expect(partirVersos('soy el rey de la calle'), hasLength(1));
+    // Con tan poco no se inventan cuatro versos.
+    expect(partirVersos('soy el rey', lineas: 4), hasLength(1));
+    expect(partirVersos(' \n🎤\n'), isEmpty);
+  });
+
+  test('une los trozos que dejó una pausa a mitad de verso', () {
+    expect(
+      partirVersos(
+        'traigo rimas\nde fuego\nmi flow viene del cielo\n'
+        'no le tengo miedo\na nada en este suelo',
+        lineas: 4,
+      ).first,
+      'traigo rimas de fuego',
+    );
+  });
+
+  test('copia el esquema de rimas', () {
+    expect(esquema(['calle', 'detalle', 'gano', 'mano'], 4), [0, 1, 2, 3]);
+    expect(esquema(['noche', 'mar', 'coche', 'cantar'], 4), [0, 1, 2, 3]);
+    // Las sueltas toman la rima de su vecina.
+    expect(esquema(['contento', 'mochila', 'helado', 'veloz'], 4), [
+      1, 1, 3, 3, //
+    ]);
+    expect(esquema(['calle'], 4), [0, 0, 0, 0]);
+  });
+
+  test('devuelve la misma cantidad de líneas, sin repetir', () {
+    for (final n in [1, 2, 3, 4, 8]) {
+      final lineas = [
+        'soy el rey de la calle', 'cuido cada detalle', 'me gusta la noche',
+        'me subo a mi coche', 'vengo con mi hermano', 'levanto la mano',
+        'traigo una canción', 'desde el corazón', //
+      ].take(n).toList();
+      final r = cerebro.contestar(lineas);
+      expect(r.versos, hasLength(n));
+      expect({for (final v in r.versos) v.texto}, hasLength(n));
+      expect(r.colores, hasLength(2 * n));
+      if (n.isOdd) continue;
+      for (var i = 0; i < n; i += 2) {
+        expect(
+          tipoDeRima(r.versos[i].palabraFinal!, r.versos[i + 1].palabraFinal!),
+          isNotNull,
+        );
+      }
+    }
+  });
+
+  test('completa el formato y se detiene ante una crisis', () {
+    expect(cerebro.contestar(['soy el rey'], const [], 4).versos, hasLength(4));
+    final r = cerebro.contestar(['hola', 'me quiero', 'morir'], const [], 4);
+    expect(r.crisis, isTrue);
+    expect(r.versos, hasLength(1));
+  });
+}
