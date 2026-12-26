@@ -7,6 +7,7 @@ import '../cerebro/cerebro.dart';
 import '../cerebro/fonetica.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../voz/voz.dart';
 import '../widgets/robot.dart';
 import '../widgets/verso.dart';
 
@@ -24,11 +25,30 @@ const _ejemplos = [
   'Vengo a ganarte, robot',
 ];
 
+/// En qué va la batalla hablada.
+enum Fase {
+  /// Se juega escribiendo.
+  texto,
+  entrada,
+  escuchando,
+  respondiendo,
+}
+
 class Batalla extends StatefulWidget {
-  const Batalla({super.key, required this.cerebro, required this.perfil});
+  const Batalla({
+    super.key,
+    required this.cerebro,
+    required this.perfil,
+    required this.voz,
+    required this.activa,
+  });
 
   final Cerebro cerebro;
   final Perfil perfil;
+  final Voz voz;
+
+  /// Falso mientras se ve otro módulo: ahí la batalla no suena.
+  final bool activa;
 
   @override
   State<Batalla> createState() => _BatallaState();
@@ -45,10 +65,46 @@ class _BatallaState extends State<Batalla> {
   Timer? _reloj;
   var _hablando = false;
 
+  var _fase = Fase.texto;
+  var _baseSuena = false;
+
+  /// El usuario apagó la base: la batalla hablada va sin ella.
+  var _sinBase = false;
+
+  /// Lo que se le va entendiendo al usuario.
+  var _oido = '';
+
+  /// Por qué se cortó la batalla hablada.
+  String? _aviso;
+
+  /// Cambia con cada interrupción, para que lo que quedó a medias no siga.
+  var _ronda = 0;
+
+  late final AppLifecycleListener _ciclo;
+
+  Voz get _voz => widget.voz;
+
+  @override
+  void initState() {
+    super.initState();
+    _ciclo = AppLifecycleListener(onHide: _silencio);
+  }
+
+  @override
+  void didUpdateWidget(Batalla anterior) {
+    super.didUpdateWidget(anterior);
+    if (anterior.activa && !widget.activa) _silencio();
+  }
+
   bool get _pensando => _turnos.isNotEmpty && _turnos.last.respuesta == null;
 
   @override
   void dispose() {
+    _ronda++;
+    _ciclo.dispose();
+    _voz
+      ..callar()
+      ..pararBase();
     _reloj?.cancel();
     _campo.dispose();
     _foco.dispose();
@@ -62,15 +118,127 @@ class _BatallaState extends State<Batalla> {
       _foco.requestFocus();
       return;
     }
+    _interrumpir();
     _campo.clear();
     _foco.requestFocus();
-    setState(() => _turnos.add(Turno(texto.trim())));
+    setState(() {
+      _aviso = null;
+      _turnos.add(Turno(texto.trim()));
+    });
     _contestar(_turnos.last, nuevo: true);
   }
 
   void _otraRima() {
-    setState(() => _turnos.last.respuesta = null);
+    _interrumpir();
+    setState(() {
+      _turnos.last.respuesta = null;
+      if (_fase != Fase.texto) _fase = Fase.respondiendo;
+    });
     _contestar(_turnos.last);
+  }
+
+  /// Corta lo que el bot esté diciendo u oyendo.
+  void _interrumpir() {
+    _ronda++;
+    _voz.callar();
+    _reloj?.cancel();
+    _hablando = false;
+  }
+
+  /// Apaga todo el sonido y vuelve al texto. Un verso ya enviado se contesta.
+  void _silencio([String? aviso]) {
+    _ronda++;
+    _voz
+      ..callar()
+      ..pararBase();
+    if (!mounted) return;
+    setState(() {
+      _fase = Fase.texto;
+      _baseSuena = _hablando = false;
+      _aviso = aviso;
+    });
+  }
+
+  void _ponerBase() {
+    _voz.volumenBase(Volumen.libre);
+    unawaited(_voz.sonarBase());
+    setState(() => _baseSuena = true);
+  }
+
+  void _alternarBase() {
+    _sinBase = _baseSuena;
+    if (!_baseSuena) return _ponerBase();
+    _voz.pararBase();
+    setState(() => _baseSuena = false);
+  }
+
+  Future<void> _rapear() async {
+    _foco.unfocus();
+    _interrumpir();
+    final ronda = _ronda;
+    if (!_sinBase && !_baseSuena) _ponerBase();
+    setState(() {
+      _fase = Fase.entrada;
+      _aviso = null;
+    });
+    // Además de dar la entrada, hablar dentro del toque es lo que le abre la
+    // voz al bot en iPhone.
+    await _voz.decir('¡Dale!');
+    if (ronda == _ronda) await _escuchar();
+  }
+
+  Future<void> _escuchar() async {
+    final ronda = _ronda;
+    _voz.volumenBase(Volumen.usuario);
+    setState(() {
+      _fase = Fase.escuchando;
+      _oido = '';
+    });
+    String? verso;
+    try {
+      verso = await _voz.escuchar((parcial) {
+        if (ronda == _ronda) setState(() => _oido = parcial);
+      });
+    } on FallaDeVoz catch (e) {
+      if (ronda == _ronda) _silencio(e.falla.mensaje);
+      return;
+    }
+    if (ronda != _ronda) return;
+    if (verso == null || palabras(verso).isEmpty) {
+      return _silencio('No te escuché. Toca el micrófono para seguir.');
+    }
+    setState(() {
+      _fase = Fase.respondiendo;
+      _turnos.add(Turno(verso!.trim()));
+    });
+    _voz.volumenBase(Volumen.bot);
+    _contestar(_turnos.last, nuevo: true);
+  }
+
+  /// El bot dice su respuesta, entrando con la base si está sonando.
+  Future<void> _decir(Respuesta respuesta) async {
+    final ronda = _ronda;
+    _voz.volumenBase(Volumen.bot);
+    for (final linea in [?respuesta.entrada, respuesta.texto]) {
+      await alGolpe(_voz);
+      if (ronda != _ronda) return;
+      setState(() => _hablando = true);
+      await _voz.decir(linea);
+      if (ronda != _ronda) return;
+      setState(() => _hablando = false);
+    }
+    _voz.volumenBase(Volumen.libre);
+  }
+
+  /// Dice la respuesta y le devuelve el turno al usuario.
+  Future<void> _seguirHablando(Respuesta respuesta) async {
+    if (respuesta.crisis) {
+      _silencio();
+      return _voz.decir(respuesta.texto, rapeando: false);
+    }
+    final ronda = _ronda;
+    await _decir(respuesta);
+    if (ronda == _ronda) await _escuchar();
   }
 
   void _contestar(Turno turno, {bool nuevo = false}) {
@@ -89,9 +257,13 @@ class _BatallaState extends State<Batalla> {
       }
       setState(() {
         turno.respuesta = respuesta;
-        _hablando = !respuesta.crisis;
+        _hablando = _fase == Fase.texto && !respuesta.crisis;
       });
       _alFinal();
+      if (_fase != Fase.texto) {
+        unawaited(_seguirHablando(respuesta));
+        return;
+      }
       _reloj = Timer(
         const Duration(milliseconds: 2600),
         () => setState(() => _hablando = false),
@@ -111,6 +283,7 @@ class _BatallaState extends State<Batalla> {
   }
 
   void _nuevaBatalla() {
+    _silencio();
     _reloj?.cancel();
     final anteriores = _turnos.where((t) => t.respuesta != null).toList();
     setState(() {
@@ -157,7 +330,18 @@ class _BatallaState extends State<Batalla> {
                     child: Robot(hablando: _hablando),
                   ),
                   Expanded(child: _turnos.isEmpty ? _inicio(c) : _versos(c)),
-                  _entrada(c),
+                  if (_aviso case final aviso?)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          aviso,
+                          style: TextStyle(fontSize: 16, color: c.tinta),
+                        ),
+                      ),
+                    ),
+                  if (_fase == Fase.texto) _entrada(c) else _turnoHablado(c),
                 ],
               ),
             ),
@@ -190,9 +374,15 @@ class _BatallaState extends State<Batalla> {
               minimumSize: const Size(48, 48),
             ),
             child: const Text('Nueva batalla'),
-          )
-        else
-          const SizedBox(height: 48),
+          ),
+        IconButton(
+          onPressed: _alternarBase,
+          isSelected: _baseSuena,
+          color: c.tinta,
+          tooltip: _baseSuena ? 'Apagar la base' : 'Poner la base',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(_baseSuena ? Icons.music_note : Icons.music_off),
+        ),
       ],
     ),
   );
@@ -206,8 +396,8 @@ class _BatallaState extends State<Batalla> {
           listenable: widget.perfil,
           builder: (_, _) => Text(
             widget.perfil.nombre.isEmpty
-                ? 'Escribe una línea y te la devuelvo rimada'
-                : '${widget.perfil.nombre}, escribe una línea y te la '
+                ? 'Rapea una línea y te la devuelvo rimada'
+                : '${widget.perfil.nombre}, rapea una línea y te la '
                       'devuelvo rimada',
             style: TextStyle(
               fontFamily: 'Bowlby One',
@@ -217,6 +407,25 @@ class _BatallaState extends State<Batalla> {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        if (_voz.puedeEscuchar) ...[
+          FilledButton.icon(
+            onPressed: _rapear,
+            style: _relleno(c),
+            icon: const Icon(Icons.mic),
+            label: const Text('Batallar con la voz'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Con audífonos te entiendo mejor.',
+            style: TextStyle(fontSize: 16, color: c.tinta),
+          ),
+        ] else
+          Text(
+            'Este navegador no entiende la voz. Escribe tu verso, o abre '
+            'Hipbot en Chrome o Safari para hablar.',
+            style: TextStyle(fontSize: 16, color: c.tinta),
+          ),
         const SizedBox(height: 20),
         Text(
           'O empieza con una de estas:',
@@ -254,9 +463,99 @@ class _BatallaState extends State<Batalla> {
         turno,
         perfil: widget.perfil,
         onOtraRima: i == 0 ? _otraRima : null,
+        onEscuchar: i == 0 && _fase == Fase.texto && turno.respuesta != null
+            ? () {
+                _interrumpir();
+                unawaited(_decir(turno.respuesta!));
+              }
+            : null,
       );
     },
   );
+
+  ButtonStyle _relleno(Colores c) => FilledButton.styleFrom(
+    backgroundColor: c.tinta,
+    foregroundColor: c.fondo,
+    minimumSize: const Size(80, 56),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    textStyle: const TextStyle(
+      fontFamily: 'Rubik',
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+
+  /// Ocupa el lugar del campo de texto mientras se batalla hablando.
+  Widget _turnoHablado(Colores c) {
+    final escuchando = _fase == Fase.escuchando;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            decoration: BoxDecoration(
+              color: c.tarjeta,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  escuchando ? Icons.mic : Icons.mic_off,
+                  color: escuchando ? c.rima : c.tinta,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    switch (_fase) {
+                      Fase.escuchando when _oido.isNotEmpty => _oido,
+                      Fase.escuchando => 'Te escucho, tira tu verso',
+                      Fase.entrada => 'Prepárate…',
+                      _ => 'Le toca a Hipbot',
+                    },
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 17, color: c.tinta),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _silencio,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.tinta,
+                    side: BorderSide(color: c.tinta, width: 2),
+                    minimumSize: const Size(80, 56),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: const Text('Terminar', style: TextStyle(fontSize: 16)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton(
+                  onPressed: escuchando && _oido.isNotEmpty
+                      ? _voz.cerrarVerso
+                      : null,
+                  style: _relleno(c),
+                  child: const Text('Responde'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _entrada(Colores c) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -294,22 +593,19 @@ class _BatallaState extends State<Batalla> {
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        if (_voz.puedeEscuchar)
+          IconButton(
+            onPressed: _pensando ? null : _rapear,
+            color: c.tinta,
+            tooltip: 'Batallar con la voz',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 56),
+            icon: const Icon(Icons.mic, size: 28),
+          )
+        else
+          const SizedBox(width: 8),
         FilledButton(
           onPressed: _pensando ? null : () => _enviar(_campo.text),
-          style: FilledButton.styleFrom(
-            backgroundColor: c.tinta,
-            foregroundColor: c.fondo,
-            minimumSize: const Size(80, 56),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            textStyle: const TextStyle(
-              fontFamily: 'Rubik',
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          style: _relleno(c),
           child: const Text('Rimar'),
         ),
       ],
@@ -318,13 +614,21 @@ class _BatallaState extends State<Batalla> {
 }
 
 class _TurnoVista extends StatelessWidget {
-  const _TurnoVista(this.turno, {required this.perfil, this.onOtraRima});
+  const _TurnoVista(
+    this.turno, {
+    required this.perfil,
+    this.onOtraRima,
+    this.onEscuchar,
+  });
 
   final Turno turno;
   final Perfil perfil;
 
   /// Solo el último turno permite pedir otra rima.
   final VoidCallback? onOtraRima;
+
+  /// Hace que el bot diga su respuesta en voz alta.
+  final VoidCallback? onEscuchar;
 
   @override
   Widget build(BuildContext context) {
@@ -452,21 +756,25 @@ class _TurnoVista extends StatelessWidget {
                     _explicar(r),
                     style: TextStyle(fontSize: 14, color: c.tinta),
                   ),
-                if (onOtraRima != null)
-                  TextButton(
-                    onPressed: onOtraRima,
-                    style: TextButton.styleFrom(
-                      foregroundColor: c.tinta,
-                      minimumSize: const Size(48, 48),
-                      textStyle: const TextStyle(
-                        fontFamily: 'Rubik',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        decoration: TextDecoration.underline,
+                for (final (accion, nombre) in [
+                  (onOtraRima, 'Otra rima'),
+                  (onEscuchar, 'Escuchar'),
+                ])
+                  if (accion != null)
+                    TextButton(
+                      onPressed: accion,
+                      style: TextButton.styleFrom(
+                        foregroundColor: c.tinta,
+                        minimumSize: const Size(48, 48),
+                        textStyle: const TextStyle(
+                          fontFamily: 'Rubik',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                        ),
                       ),
+                      child: Text(nombre),
                     ),
-                    child: const Text('Otra rima'),
-                  ),
               ],
             ),
           ),

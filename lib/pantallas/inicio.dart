@@ -4,6 +4,7 @@ import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../voz/voz.dart';
 import 'aprende.dart';
 import 'batalla.dart';
 import 'leccion.dart';
@@ -11,10 +12,16 @@ import 'mi_perfil.dart';
 
 /// Los módulos de la app y la barra para moverse entre ellos.
 class Inicio extends StatefulWidget {
-  const Inicio({super.key, required this.cerebro, required this.perfil});
+  const Inicio({
+    super.key,
+    required this.cerebro,
+    required this.perfil,
+    required this.voz,
+  });
 
   final Cerebro cerebro;
   final Perfil perfil;
+  final Voz voz;
 
   @override
   State<Inicio> createState() => _InicioState();
@@ -48,7 +55,12 @@ class _InicioState extends State<Inicio> {
       body: IndexedStack(
         index: _modulo,
         children: [
-          Batalla(cerebro: widget.cerebro, perfil: widget.perfil),
+          Batalla(
+            cerebro: widget.cerebro,
+            perfil: widget.perfil,
+            voz: widget.voz,
+            activa: _modulo == 0,
+          ),
           Aprende(perfil: widget.perfil, onAbrir: _abrirLeccion),
           MiPerfil(
             perfil: widget.perfil,

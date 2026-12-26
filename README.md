@@ -1,12 +1,16 @@
 # Hipbot
 
-App móvil de freestyle en español para Android y iPhone: escribes una línea y el
-bot te responde rimando. Funciona sin internet y no usa servicios externos.
+App móvil de freestyle en español para Android y iPhone: rapeas o escribes una
+línea y el bot te responde rimando, sobre una base. Las rimas se piensan en el
+dispositivo, sin servicios externos. Pasar la voz a texto lo hace el navegador o el
+teléfono, que puede enviar el audio a su propio servicio (Google o Apple) y necesitar
+internet.
 
 ## Módulos
 
 - **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. El marcador junto a
   cada verso lo guarda en el perfil.
+  Con el micrófono la batalla es hablada: ver «Voz y base».
 - **Aprende** (`lib/aprende/lecciones.dart`): lecciones de recursos literarios con
   ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
   (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
@@ -49,6 +53,19 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.
 4. `lib/cerebro/versos.dart` es el repertorio: remates, moldes y entradas. Agregar
    una línea basta para que el bot la use.
+
+## Voz y base
+
+- `lib/voz/voz.dart` define qué hace el sonido: base, voz del bot y oído.
+  `voz_web.dart` usa las API del navegador; `voz_nativa.dart`, plugins para Android y
+  iPhone. Los turnos los lleva `lib/pantallas/batalla.dart`.
+- El bot entra en el golpe fuerte de la base, que baja de volumen mientras alguien
+  habla. La batalla sigue sola hasta que el usuario calla o toca «Terminar».
+- En iPhone, Safari a veces deja de entregar lo que oye
+  ([WebKit 321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Por eso hay un
+  tope de espera, y el texto siempre está disponible.
+- `assets/sonido/base.wav` se genera con `herramientas/crear_base.py`, sin muestras
+  de terceros. Si cambias el tempo, cambia también `_medioCompas` en `voz.dart`.
 
 ## Datos
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -5,20 +6,71 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
 import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
+import 'package:hipbot/voz/voz.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Anota lo que suena y deja que la prueba haga de usuario.
+class VozFalsa implements Voz {
+  final dichos = <String>[];
+  var base = false;
+  Volumen? volumen;
+  Completer<String?>? verso;
+  void Function(String)? alOir;
+
+  @override
+  var puedeEscuchar = true;
+  @override
+  Duration? get avanceBase => null;
+  @override
+  Future<void> sonarBase() async => base = true;
+  @override
+  void pararBase() => base = false;
+  @override
+  void volumenBase(Volumen v) => volumen = v;
+  @override
+  Future<void> decir(String texto, {bool rapeando = true}) async =>
+      dichos.add(texto);
+  @override
+  Future<String?> escuchar(void Function(String) alOir) {
+    this.alOir = alOir;
+    return (verso = Completer()).future;
+  }
+
+  @override
+  void cerrarVerso() {}
+  @override
+  void callar() {
+    final v = verso;
+    verso = null;
+    if (v != null && !v.isCompleted) v.complete(null);
+  }
+}
 
 void main() {
   final lexico = File('assets/lexico.json').readAsStringSync();
 
   late Perfil perfil;
-  setUp(() => perfil = Perfil());
+  late VozFalsa voz;
+  setUp(() {
+    perfil = Perfil();
+    voz = VozFalsa();
+  });
 
-  Future<void> abrir(WidgetTester tester) => tester.pumpWidget(
-    HipbotApp(
-      cerebro: Cerebro(lexico, azar: Random(7)),
-      perfil: perfil,
-    ),
-  );
+  Future<void> abrir(WidgetTester tester) {
+    // El tamaño de un teléfono.
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    return tester.pumpWidget(
+      HipbotApp(
+        cerebro: Cerebro(lexico, azar: Random(7)),
+        perfil: perfil,
+        voz: voz,
+      ),
+    );
+  }
+
   Future<void> esperarRespuesta(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(seconds: 3));
@@ -127,7 +179,7 @@ void main() {
     expect(perfil.nombre, 'MC Prueba');
     await t.tap(find.text('Batalla'));
     await t.pumpAndSettle();
-    expect(find.textContaining('MC Prueba, escribe'), findsOneWidget);
+    expect(find.textContaining('MC Prueba, rapea'), findsOneWidget);
   });
 
   testWidgets('aprobar una lección la marca en el perfil', (t) async {
@@ -162,5 +214,109 @@ void main() {
 
     await responder('Volver a las lecciones');
     expect(find.text('1 de 13 lecciones aprobadas'), findsOneWidget);
+  });
+
+  group('batalla hablada', () {
+    Future<void> empezar(WidgetTester t) async {
+      await abrir(t);
+      await t.tap(find.text('Batallar con la voz'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('oye el verso, responde hablando y devuelve el turno', (
+      t,
+    ) async {
+      await empezar(t);
+      expect(voz.base, isTrue);
+      expect(voz.volumen, Volumen.usuario);
+      expect(find.text('Te escucho, tira tu verso'), findsOneWidget);
+
+      voz.alOir!('traigo una');
+      await t.pump();
+      expect(find.text('traigo una'), findsOneWidget);
+      final primero = voz.verso!..complete('traigo una canción');
+      await t.pumpAndSettle(const Duration(milliseconds: 600));
+
+      expect(find.textContaining('Rima consonante'), findsOneWidget);
+      // La entrada «¡Dale!» y las dos líneas de la respuesta.
+      expect(voz.dichos, hasLength(3));
+      expect(perfil.versos, 1);
+      expect(voz.verso, isNot(primero));
+      expect(find.text('Te escucho, tira tu verso'), findsOneWidget);
+
+      await t.tap(find.text('Terminar'));
+      await t.pumpAndSettle();
+      expect(voz.base, isFalse);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('si no oye nada o no hay permiso, lo dice y para', (t) async {
+      await empezar(t);
+      voz.verso!.complete(null);
+      await t.pumpAndSettle();
+      expect(find.textContaining('No te escuché'), findsOneWidget);
+      expect(voz.base, isFalse);
+
+      await t.tap(find.byTooltip('Batallar con la voz'));
+      await t.pumpAndSettle();
+      voz.verso!.completeError(const FallaDeVoz(Falla.permiso));
+      await t.pumpAndSettle();
+      expect(find.text(Falla.permiso.mensaje), findsOneWidget);
+    });
+
+    testWidgets('una crisis apaga la base y no sigue la batalla', (t) async {
+      await empezar(t);
+      voz.verso!.complete('me quiero morir');
+      voz.verso = null;
+      await t.pumpAndSettle(const Duration(milliseconds: 600));
+      expect(voz.dichos.last, mensajeCrisis);
+      expect(voz.base, isFalse);
+      expect(voz.verso, isNull);
+      expect(perfil.vacio, isTrue);
+    });
+
+    testWidgets('cambiar de módulo la detiene', (t) async {
+      await empezar(t);
+      await t.tap(find.text('Aprende'));
+      await t.pumpAndSettle();
+      expect(voz.base, isFalse);
+      expect(voz.verso, isNull);
+    });
+
+    testWidgets('respeta la base apagada', (t) async {
+      await abrir(t);
+      await t.tap(find.byTooltip('Poner la base'));
+      await t.pump();
+      expect(voz.base, isTrue);
+      await t.tap(find.byTooltip('Apagar la base'));
+      await t.pump();
+      await t.tap(find.text('Batallar con la voz'));
+      await t.pumpAndSettle();
+      expect(voz.base, isFalse);
+    });
+
+    testWidgets('una respuesta escrita se puede escuchar', (t) async {
+      await abrir(t);
+      await t.tap(find.text('Soy el rey de la calle'));
+      await esperarRespuesta(t);
+      expect(voz.dichos, isEmpty);
+      await t.tap(find.text('Escuchar'));
+      await t.pumpAndSettle();
+      expect(voz.dichos, hasLength(2));
+    });
+
+    testWidgets('sin reconocimiento de voz queda el texto', (t) async {
+      voz.puedeEscuchar = false;
+      await abrir(t);
+      expect(find.text('Batallar con la voz'), findsNothing);
+      expect(find.textContaining('no entiende la voz'), findsOneWidget);
+    });
+  });
+
+  test('prefiere una voz latinoamericana', () {
+    String? elegir(List<String> v) => elegirVoz(v, (x) => x);
+    expect(elegir(['en-US', 'es-ES', 'es_MX']), 'es_MX');
+    expect(elegir(['en-US', 'es-ES']), 'es-ES');
+    expect(elegir(['en-US']), isNull);
   });
 }

@@ -1,0 +1,215 @@
+/// La voz en Android y iPhone.
+library;
+
+import 'dart:async';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+
+import 'voz.dart';
+
+Voz crearVoz() => VozNativa();
+
+class VozNativa implements Voz {
+  final _oido = SpeechToText();
+  final _boca = FlutterTts();
+  final _reproductor = AudioPlayer();
+  final _reloj = Stopwatch();
+  Future<void>? _bocaLista;
+  Future<void>? _baseLista;
+  var _quiereBase = false;
+
+  /// El verso que se está escuchando.
+  Completer<String?>? _verso;
+  var _oidoHasta = '';
+  Falla? _falla;
+
+  bool get _esIphone => defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  bool get puedeEscuchar => true;
+
+  // La base
+
+  Future<void> _prepararBase() async {
+    // La base comparte el audio con el micrófono y con la voz del bot.
+    await _reproductor.setAudioContext(
+      AudioContext(
+        android: const AudioContextAndroid(
+          audioFocus: AndroidAudioFocus.none,
+          usageType: AndroidUsageType.game,
+        ),
+        iOS: AudioContextIOS(
+          category: AVAudioSessionCategory.playAndRecord,
+          options: const {
+            AVAudioSessionOptions.mixWithOthers,
+            AVAudioSessionOptions.defaultToSpeaker,
+            AVAudioSessionOptions.allowBluetooth,
+          },
+        ),
+      ),
+    );
+    await _reproductor.setReleaseMode(ReleaseMode.loop);
+    await _reproductor.setSource(AssetSource('sonido/base.wav'));
+  }
+
+  @override
+  Future<void> sonarBase() async {
+    _quiereBase = true;
+    try {
+      await (_baseLista ??= _prepararBase());
+      if (!_quiereBase || _reloj.isRunning) return;
+      _reloj
+        ..reset()
+        ..start();
+      await _reproductor.resume();
+    } catch (e) {
+      debugPrint('La base no pudo sonar: $e');
+      _baseLista = null;
+      _reloj.stop();
+    }
+  }
+
+  @override
+  void pararBase() {
+    _quiereBase = false;
+    _reloj.stop();
+    unawaited(_reproductor.stop());
+  }
+
+  @override
+  void volumenBase(Volumen volumen) =>
+      unawaited(_reproductor.setVolume(volumen.nivel));
+
+  @override
+  Duration? get avanceBase => _reloj.isRunning ? _reloj.elapsed : null;
+
+  // La voz del bot
+
+  Future<void> _prepararBoca() async {
+    if (_esIphone) {
+      await _boca.setSharedInstance(true);
+      await _boca.setIosAudioCategory(
+        IosTextToSpeechAudioCategory.playAndRecord,
+        [
+          IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+          IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
+          IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+        ],
+      );
+    }
+    await _boca.awaitSpeakCompletion(true);
+    final voces = [
+      for (final v in await _boca.getVoices as List? ?? const [])
+        Map<String, dynamic>.from(v as Map),
+    ];
+    final voz = elegirVoz(voces, (v) => '${v['locale']}');
+    if (voz == null) {
+      await _boca.setLanguage('es-MX');
+    } else {
+      await _boca.setVoice({
+        'name': '${voz['name']}',
+        'locale': '${voz['locale']}',
+      });
+    }
+  }
+
+  @override
+  Future<void> decir(String texto, {bool rapeando = true}) async {
+    try {
+      await (_bocaLista ??= _prepararBoca());
+      await _boca.setPitch(rapeando ? 0.8 : 1);
+      // En los teléfonos 0.5 es la velocidad normal.
+      await _boca.setSpeechRate(rapeando ? 0.56 : 0.48);
+      await _boca.speak(texto).timeout(topeAlDecir(texto));
+    } catch (e) {
+      debugPrint('El bot no pudo hablar: $e');
+    }
+  }
+
+  // El oído
+
+  @override
+  Future<String?> escuchar(void Function(String parcial) alOir) async {
+    final verso = _verso = Completer<String?>();
+    _oidoHasta = '';
+    _falla = null;
+    try {
+      final listo = await _oido.initialize(
+        onStatus: (estado) {
+          if (estado == SpeechToText.doneStatus) _terminar();
+        },
+        onError: (e) {
+          _falla = switch (e.errorMsg) {
+            'error_no_match' || 'error_speech_timeout' => null,
+            'error_permission' => Falla.permiso,
+            _ => Falla.servicio,
+          };
+          _terminar();
+        },
+      );
+      if (!listo) {
+        throw FallaDeVoz(
+          await _oido.hasPermission ? Falla.servicio : Falla.permiso,
+        );
+      }
+      if (verso.isCompleted) return await verso.future;
+      final idiomas = await _oido.locales();
+      await _oido.listen(
+        onResult: (r) {
+          if (_verso != verso) return;
+          _oidoHasta = r.recognizedWords;
+          alOir(_oidoHasta);
+          if (r.finalResult) _terminar();
+        },
+        listenOptions: SpeechListenOptions(
+          localeId: elegirVoz(idiomas, (i) => i.localeId)?.localeId,
+          listenMode: ListenMode.dictation,
+          cancelOnError: true,
+          listenFor: const Duration(seconds: 30),
+          pauseFor: pausaDeCierre * 2,
+        ),
+      );
+    } on FallaDeVoz {
+      _verso = null;
+      rethrow;
+    } catch (e) {
+      debugPrint('No se pudo escuchar: $e');
+      _verso = null;
+      throw const FallaDeVoz(Falla.servicio);
+    }
+    return verso.future;
+  }
+
+  void _terminar() {
+    final verso = _verso;
+    if (verso == null || verso.isCompleted) return;
+    _verso = null;
+    final falla = _falla;
+    if (_oidoHasta.isNotEmpty) {
+      verso.complete(_oidoHasta);
+    } else if (falla != null) {
+      verso.completeError(FallaDeVoz(falla));
+    } else {
+      verso.complete(null);
+    }
+  }
+
+  @override
+  void cerrarVerso() {
+    unawaited(_oido.stop());
+    _terminar();
+  }
+
+  @override
+  void callar() {
+    unawaited(_boca.stop());
+    if (_verso == null) return;
+    _oidoHasta = '';
+    _falla = null;
+    unawaited(_oido.cancel());
+    _terminar();
+  }
+}
