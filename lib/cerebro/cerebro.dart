@@ -7,6 +7,7 @@ import 'dart:math';
 import 'estrofa.dart';
 import 'fonetica.dart';
 import 'pares.dart';
+import 'rimario.dart';
 import 'recursos.dart';
 import 'versos.dart';
 
@@ -200,45 +201,17 @@ class Cerebro {
       // Sin ninguna rima posible, el bot lo reconoce una sola vez.
       if (verso.rima == null) break;
     }
-    return Contestacion(versos, _pintar(lineas, lecturas, versos));
+    return Contestacion(versos, _pintar(lineas, versos));
   }
 
-  /// Los colores de cada línea: los versos que riman entre sí los comparten.
-  List<List<Tramo>> _pintar(
-    List<String> lineas,
-    List<Lectura> lecturas,
-    List<Respuesta> versos,
-  ) {
-    // Cada rima distinta empieza en otro color.
-    final rimas = <String>[];
-    int grupo(String palabra) {
-      final clave = analizar(palabra).asonante;
-      if (!rimas.contains(clave)) rimas.add(clave);
-      return rimas.indexOf(clave);
-    }
-
-    List<Tramo> correr(List<Tramo> tramos, String palabra) => [
-      for (final t in tramos)
-        (inicio: t.inicio, fin: t.fin, par: t.par + 2 * grupo(palabra)),
-    ];
-
-    final usuario = [for (final _ in lineas) const <Tramo>[]];
-    final bot = <List<Tramo>>[];
-    for (final v in versos) {
-      var mios = const <Tramo>[];
-      for (final (i, l) in lecturas.indexed) {
-        if (v.palabraUsuario != l.palabraFinal) continue;
-        final (a, b) = parear(lineas[i], v.texto, tildar: tildar);
-        if (a.length > usuario[i].length) usuario[i] = a;
-        if (b.length > mios.length) mios = b;
-      }
-      bot.add(correr(mios, v.palabraUsuario ?? ''));
-    }
-    return [
-      for (final (i, l) in lecturas.indexed) correr(usuario[i], l.palabraFinal),
-      ...bot,
-    ];
-  }
+  /// Los colores de cada línea, las del usuario y después las del bot.
+  List<List<Tramo>> _pintar(List<String> lineas, List<Respuesta> versos) =>
+      buscarRimas(
+        [...lineas, for (final v in versos) v.texto],
+        tildar: tildar,
+        // Que cada respuesta alcance al verso que contesta.
+        alcance: lineas.length + 1,
+      ).tramos;
 
   /// Puntos por respetar el cierre del usuario. Pesa más que todo lo demás:
   /// primero el mismo acento, luego las mismas vocales y después las letras.

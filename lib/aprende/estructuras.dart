@@ -77,8 +77,8 @@ const estructuras = <Leccion>[
     ejemplos: [
       Ejemplo(
         _cuarteta,
-        'Esquema ABAB: el 1 rima con el 3 y el 2 con el 4. Cada color es una '
-        'rima.',
+        'Esquema ABAB: el 1 rima con el 3 y el 2 con el 4. Las letras '
+        'marcan las rimas y los colores, sus vocales.',
         esquema: 'abab',
       ),
       Ejemplo(

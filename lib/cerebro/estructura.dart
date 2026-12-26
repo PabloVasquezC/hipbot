@@ -3,6 +3,7 @@ library;
 
 import 'fonetica.dart';
 import 'pares.dart';
+import 'rimario.dart';
 
 /// Un verso dentro de su estrofa.
 class VersoDeEstrofa {
@@ -14,7 +15,7 @@ class VersoDeEstrofa {
   final String letra;
   final int silabas;
 
-  /// La rima, pintada igual en todos los versos de la misma letra.
+  /// Las sílabas de la rima, cada una con el color de su sonido.
   final List<Tramo> tramos;
 }
 
@@ -65,18 +66,8 @@ List<VersoDeEstrofa> medirEstrofa(
   Tildar tildar, {
   List<int> medidas = const [],
 }) {
-  final finales = [for (final v in versos) _final(v, tildar)];
-  String letra(int i) => i < esquema.length ? esquema[i] : '-';
   // Un verso que debería rimar y no lo hace queda sin pintar.
-  bool rima(int i) =>
-      [
-        for (var j = 0; j < versos.length; j++)
-          if (j != i && letra(j) == letra(i)) j,
-      ].any((j) {
-        final a = finales[i], b = finales[j];
-        return a != null && b != null && tipoDeRima(a, b) != null;
-      });
-
+  final tramos = buscarRimas(versos, tildar: tildar, esquema: esquema).tramos;
   return [
     for (final (i, verso) in versos.indexed)
       () {
@@ -86,25 +77,12 @@ List<VersoDeEstrofa> medirEstrofa(
         final pide = medidas.isEmpty ? minimo : medidas[i % medidas.length];
         return VersoDeEstrofa(
           verso,
-          letra(i),
+          i < esquema.length ? esquema[i] : '-',
           pide >= minimo && pide <= maximo ? pide : minimo,
-          letra(i) == '-' || !rima(i)
-              ? const []
-              : _pintarRima(verso, letra(i).codeUnitAt(0) - 97, tildar),
+          tramos[i],
         );
       }(),
   ];
-}
-
-List<Tramo> _pintarRima(String verso, int par, Tildar tildar) {
-  final trozo = RegExp(
-    '[a-záéíóúüñ]+|[0-9]+',
-    caseSensitive: false,
-  ).allMatches(verso).lastOrNull;
-  final palabra = _final(verso, tildar);
-  if (trozo == null || palabra == null) return const [];
-  final corte = palabra.length == trozo[0]!.length ? inicioDeRima(palabra) : 0;
-  return [(inicio: trozo.start + corte, fin: trozo.end, par: par)];
 }
 
 /// Una estructura fija que se puede revisar.

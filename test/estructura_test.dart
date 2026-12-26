@@ -87,7 +87,7 @@ void main() {
 
   test('un verso que no rima queda sin pintar', () {
     final r = revisarCuarteta(['tengo\nviejo\nespejo\nplaza'], tildar);
-    expect(r.estrofa.map((v) => v.tramos.length), [0, 1, 1, 0]);
+    expect(r.estrofa.map((v) => v.tramos.length), [0, 2, 2, 0]);
   });
 
   test('los palíndromos se leen igual al revés', () {

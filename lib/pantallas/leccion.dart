@@ -155,12 +155,13 @@ class _EjemploVista extends StatelessWidget {
     var inicio = 0;
     for (final (i, trozo) in trozos.indexed) {
       if (i.isOdd) {
-        // Cada trozo destacado, comparado consigo mismo, da todas sus sílabas.
-        for (final t in parear(trozo, trozo).$1) {
+        // Cada trozo destacado se compara con otro de los que riman con él.
+        for (final t in parear(trozo, trozos[i == 1 ? 3 : 1]).$1) {
           tramos.add((
             inicio: inicio + t.inicio,
             fin: inicio + t.fin,
-            par: t.par,
+            timbre: t.timbre,
+            juego: false,
           ));
         }
       }

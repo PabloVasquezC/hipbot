@@ -8,7 +8,7 @@ void main() {
   String pares(String a, String b) {
     final (x, y) = parear(a, b);
     return [
-      for (final (i, t) in x.indexed)
+      for (final (i, t) in x.indexed.toList().reversed)
         '${a.substring(t.inicio, t.fin)}/${b.substring(y[i].inicio, y[i].fin)}',
     ].join(' ');
   }

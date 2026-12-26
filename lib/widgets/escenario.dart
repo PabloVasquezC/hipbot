@@ -56,7 +56,7 @@ class _EscenarioState extends State<Escenario>
   @override
   Widget build(BuildContext context) {
     final c = Colores.de(context);
-    final oscura = c.sobreAcento == Colores.tintaPar;
+    final oscura = c.sobreAcento == Colores.tintaOscura;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: oscura ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: ClipPath(
