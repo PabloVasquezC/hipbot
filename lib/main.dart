@@ -2,19 +2,24 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cerebro/cerebro.dart';
-import 'pantallas/batalla.dart';
+import 'pantallas/inicio.dart';
+import 'perfil/perfil.dart';
 import 'tema.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final lexico = await rootBundle.loadString('assets/lexico.json');
-  runApp(HipbotApp(cerebro: Cerebro(lexico)));
+  final (lexico, perfil) = await (
+    rootBundle.loadString('assets/lexico.json'),
+    Perfil.abrir(),
+  ).wait;
+  runApp(HipbotApp(cerebro: Cerebro(lexico), perfil: perfil));
 }
 
 class HipbotApp extends StatelessWidget {
-  const HipbotApp({super.key, required this.cerebro});
+  const HipbotApp({super.key, required this.cerebro, required this.perfil});
 
   final Cerebro cerebro;
+  final Perfil perfil;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -22,6 +27,6 @@ class HipbotApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: crearTema(Brightness.light),
     darkTheme: crearTema(Brightness.dark),
-    home: Batalla(cerebro: cerebro),
+    home: Inicio(cerebro: cerebro, perfil: perfil),
   );
 }

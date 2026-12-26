@@ -3,6 +3,16 @@
 App móvil de freestyle en español para Android y iPhone: escribes una línea y el
 bot te responde rimando. Funciona sin internet y no usa servicios externos.
 
+## Módulos
+
+- **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. El marcador junto a
+  cada verso lo guarda en el perfil.
+- **Aprende** (`lib/aprende/lecciones.dart`): lecciones de recursos literarios con
+  ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
+  (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
+- **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso y rimas guardadas.
+  Todo queda en el dispositivo, con `shared_preferences`.
+
 ## Correr la app
 
 ```sh

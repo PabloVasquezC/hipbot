@@ -1,0 +1,99 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../aprende/lecciones.dart';
+import '../perfil/perfil.dart';
+import '../tema.dart';
+import '../widgets/pagina.dart';
+
+/// Lista de lecciones, agrupadas por lo que trabajan.
+class Aprende extends StatelessWidget {
+  const Aprende({super.key, required this.perfil, required this.onAbrir});
+
+  final Perfil perfil;
+  final ValueChanged<Leccion> onAbrir;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    return ListenableBuilder(
+      listenable: perfil,
+      builder: (context, _) {
+        final hechas = lecciones.where((l) => perfil.aprendio(l.id)).length;
+        return Pagina(
+          hijos: [
+            Text('Aprende', style: titular(c.tinta, 28)),
+            const SizedBox(height: 8),
+            Text(
+              'Los recursos que usan los MC, con ejemplos y espacio para '
+              'practicar.',
+              style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
+            ),
+            const SizedBox(height: 16),
+            Barra(valor: hechas, total: lecciones.length),
+            const SizedBox(height: 6),
+            Text(
+              '$hechas de ${lecciones.length} lecciones aprobadas',
+              style: TextStyle(fontSize: 14, color: c.tinta),
+            ),
+            for (final grupo in Grupo.values) ...[
+              Subtitulo(grupo.titulo),
+              Tarjeta(
+                relleno: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (final l in lecciones.where((l) => l.grupo == grupo))
+                      _Fila(
+                        l,
+                        hecha: perfil.aprendio(l.id),
+                        onTap: () => onAbrir(l),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Fila extends StatelessWidget {
+  const _Fila(this.leccion, {required this.hecha, required this.onTap});
+
+  final Leccion leccion;
+  final bool hecha;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Colores.de(context);
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      title: Text(
+        leccion.titulo,
+        style: TextStyle(
+          fontFamily: 'Rubik',
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: c.tinta,
+        ),
+      ),
+      subtitle: Text(
+        leccion.resumen,
+        style: TextStyle(
+          fontFamily: 'Rubik',
+          fontSize: 15,
+          height: 1.3,
+          color: c.tinta,
+        ),
+      ),
+      trailing: Icon(
+        hecha ? Icons.check_circle : Icons.chevron_right,
+        color: c.tinta,
+        semanticLabel: hecha ? 'Aprobada' : null,
+      ),
+    );
+  }
+}

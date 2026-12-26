@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/cerebro.dart';
 import '../cerebro/fonetica.dart';
+import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../widgets/robot.dart';
 import '../widgets/verso.dart';
@@ -24,9 +25,10 @@ const _ejemplos = [
 ];
 
 class Batalla extends StatefulWidget {
-  const Batalla({super.key, required this.cerebro});
+  const Batalla({super.key, required this.cerebro, required this.perfil});
 
   final Cerebro cerebro;
+  final Perfil perfil;
 
   @override
   State<Batalla> createState() => _BatallaState();
@@ -63,7 +65,7 @@ class _BatallaState extends State<Batalla> {
     _campo.clear();
     _foco.requestFocus();
     setState(() => _turnos.add(Turno(texto.trim())));
-    _contestar(_turnos.last);
+    _contestar(_turnos.last, nuevo: true);
   }
 
   void _otraRima() {
@@ -71,13 +73,20 @@ class _BatallaState extends State<Batalla> {
     _contestar(_turnos.last);
   }
 
-  void _contestar(Turno turno) {
+  void _contestar(Turno turno, {bool nuevo = false}) {
     _alFinal();
     _reloj?.cancel();
     // Una pausa corta para que se sienta como un turno de batalla.
     _reloj = Timer(const Duration(milliseconds: 500), () {
       final respuesta = widget.cerebro.responder(turno.linea, _dicho)!;
       _dicho.add(respuesta);
+      // Pedir otra rima no cuenta como otro verso, y una crisis no se anota.
+      if (nuevo && !respuesta.crisis) {
+        widget.perfil.anotarVerso(
+          primero: _turnos.length == 1,
+          cierre: respuesta.palabraUsuario,
+        );
+      }
       setState(() {
         turno.respuesta = respuesta;
         _hablando = !respuesta.crisis;
@@ -193,13 +202,19 @@ class _BatallaState extends State<Batalla> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Escribe una línea y te la devuelvo rimada',
-          style: TextStyle(
-            fontFamily: 'Bowlby One',
-            fontSize: 26,
-            height: 1.15,
-            color: c.tinta,
+        ListenableBuilder(
+          listenable: widget.perfil,
+          builder: (_, _) => Text(
+            widget.perfil.nombre.isEmpty
+                ? 'Escribe una línea y te la devuelvo rimada'
+                : '${widget.perfil.nombre}, escribe una línea y te la '
+                      'devuelvo rimada',
+            style: TextStyle(
+              fontFamily: 'Bowlby One',
+              fontSize: 26,
+              height: 1.15,
+              color: c.tinta,
+            ),
           ),
         ),
         const SizedBox(height: 20),
@@ -235,7 +250,11 @@ class _BatallaState extends State<Batalla> {
     itemCount: _turnos.length,
     itemBuilder: (_, i) {
       final turno = _turnos[_turnos.length - 1 - i];
-      return _TurnoVista(turno, onOtraRima: i == 0 ? _otraRima : null);
+      return _TurnoVista(
+        turno,
+        perfil: widget.perfil,
+        onOtraRima: i == 0 ? _otraRima : null,
+      );
     },
   );
 
@@ -299,9 +318,10 @@ class _BatallaState extends State<Batalla> {
 }
 
 class _TurnoVista extends StatelessWidget {
-  const _TurnoVista(this.turno, {this.onOtraRima});
+  const _TurnoVista(this.turno, {required this.perfil, this.onOtraRima});
 
   final Turno turno;
+  final Perfil perfil;
 
   /// Solo el último turno permite pedir otra rima.
   final VoidCallback? onOtraRima;
@@ -316,74 +336,108 @@ class _TurnoVista extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerRight,
-          child: Container(
-            margin: const EdgeInsets.only(left: 48, top: 12, bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: c.verso,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Verso(
-              turno.linea,
-              estilo: TextStyle(fontSize: 17, height: 1.3, color: c.versoTexto),
-              palabra: r?.palabraUsuario,
-              colorRima: c.versoRima,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (r != null && !r.crisis)
+                _Guardar(RimaGuardada(turno.linea, delBot: false), perfil)
+              else
+                const SizedBox(width: 48),
+              Flexible(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 12, bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.verso,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Verso(
+                    turno.linea,
+                    estilo: TextStyle(
+                      fontSize: 17,
+                      height: 1.3,
+                      color: c.versoTexto,
+                    ),
+                    palabra: r?.palabraUsuario,
+                    colorRima: c.versoRima,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         Align(
           alignment: Alignment.centerLeft,
-          child: Container(
-            margin: const EdgeInsets.only(right: 32),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: c.tarjeta,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Semantics(
-              liveRegion: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (r == null)
-                    Text(
-                      'Buscando la rima…',
-                      style: TextStyle(fontSize: 16, color: c.tinta),
-                    )
-                  else if (r.crisis)
-                    Text(
-                      r.texto,
-                      style: TextStyle(
-                        fontSize: 16,
-                        height: 1.45,
-                        color: c.tinta,
-                      ),
-                    )
-                  else ...[
-                    if (r.entrada case final entrada?)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Text(
-                          entrada,
-                          style: TextStyle(fontSize: 16, color: c.tinta),
-                        ),
-                      ),
-                    Verso(
-                      r.texto,
-                      estilo: TextStyle(
-                        fontFamily: 'Bowlby One',
-                        fontSize: 20,
-                        height: 1.25,
-                        color: c.tinta,
-                      ),
-                      palabra: r.palabraFinal,
-                      colorRima: c.rima,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.tarjeta,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (r == null)
+                          Text(
+                            'Buscando la rima…',
+                            style: TextStyle(fontSize: 16, color: c.tinta),
+                          )
+                        else if (r.crisis)
+                          Text(
+                            r.texto,
+                            style: TextStyle(
+                              fontSize: 16,
+                              height: 1.45,
+                              color: c.tinta,
+                            ),
+                          )
+                        else ...[
+                          if (r.entrada case final entrada?)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Text(
+                                entrada,
+                                style: TextStyle(fontSize: 16, color: c.tinta),
+                              ),
+                            ),
+                          Verso(
+                            r.texto,
+                            estilo: TextStyle(
+                              fontFamily: 'Bowlby One',
+                              fontSize: 20,
+                              height: 1.25,
+                              color: c.tinta,
+                            ),
+                            palabra: r.palabraFinal,
+                            colorRima: c.rima,
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
+                  ),
+                ),
               ),
-            ),
+              if (rima != null)
+                _Guardar(
+                  RimaGuardada([?r!.entrada, r.texto].join('\n'), delBot: true),
+                  perfil,
+                )
+              else
+                const SizedBox(width: 48),
+            ],
           ),
         ),
         if (r != null && !r.crisis)
@@ -431,4 +485,32 @@ class _TurnoVista extends StatelessWidget {
         'multisilábica',
     ].join(' ');
   }
+}
+
+/// Marcador para guardar un verso en el perfil, o quitarlo.
+class _Guardar extends StatelessWidget {
+  const _Guardar(this.rima, this.perfil);
+
+  final RimaGuardada rima;
+  final Perfil perfil;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: perfil,
+    builder: (context, _) {
+      final guardada = perfil.tiene(rima);
+      return IconButton(
+        onPressed: () =>
+            guardada ? perfil.quitarRima(rima) : perfil.guardarRima(rima),
+        isSelected: guardada,
+        color: Colores.de(context).tinta,
+        tooltip: switch ((guardada, rima.delBot)) {
+          (true, _) => 'Quitar de guardadas',
+          (false, true) => 'Guardar la rima de Hipbot',
+          (false, false) => 'Guardar mi verso',
+        },
+        icon: Icon(guardada ? Icons.bookmark : Icons.bookmark_border),
+      );
+    },
+  );
 }
