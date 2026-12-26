@@ -1,8 +1,9 @@
 # Hipbot
 
 App móvil de freestyle en español para Android y iPhone: rapeas o escribes una
-línea y el bot te responde rimando, sobre una base. Las rimas se piensan en el
-dispositivo, sin servicios externos. Pasar la voz a texto lo hace el navegador o el
+línea y el bot te responde rimando, sobre una base. La respuesta la escribe un modelo
+de lenguaje y la revisan las reglas del dispositivo; sin internet o sin modelo,
+contestan las reglas solas. Tus versos se envían a ese modelo. Pasar la voz a texto lo hace el navegador o el
 teléfono, que puede enviar el audio a su propio servicio (Google o Apple) y necesitar
 internet.
 
@@ -63,6 +64,19 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.
 4. `lib/cerebro/versos.dart` es el repertorio: remates y moldes. Agregar
    una línea basta para que el bot la use.
+
+## El modelo de lenguaje
+
+- `api/versos.js` es el servicio en Vercel que le pide los versos al modelo, y
+  `servidor/instrucciones.js`, lo que el modelo sabe: cómo contestar, rimar y jugar.
+- `lib/cerebro/mente.dart` lo consulta. `Cerebro.revisar` comprueba rima, acento, largo
+  y repeticiones; si algo falla se le pide una corrección, y lo que siga mal lo
+  reemplaza un verso de las reglas.
+- Se enciende en Vercel con la variable `HIPBOT_MODELO` (por ejemplo
+  `anthropic/claude-opus-5.6`). `HIPBOT_ESFUERZO` cambia cuánto piensa (`low` si
+  falta). Sin `HIPBOT_MODELO` está apagado y no gasta nada.
+- Se paga con el crédito de Vercel AI Gateway. No hay claves en la app ni en el repo.
+- Las pruebas del servicio se corren con `npm ci && npm test`.
 
 ## Voz y base
 

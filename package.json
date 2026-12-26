@@ -1,0 +1,14 @@
+{
+  "name": "hipbot-servidor",
+  "private": true,
+  "description": "El servicio que le pide los versos al modelo de lenguaje",
+  "type": "module",
+  "scripts": {
+    "test": "node --test servidor/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@vercel/oidc": "^6.0.8",
+    "zod": "^4.6.7"
+  }
+}

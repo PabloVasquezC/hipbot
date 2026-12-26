@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/cerebro.dart';
 import '../cerebro/estrofa.dart';
+import '../cerebro/mente.dart';
 import '../cerebro/pares.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
@@ -42,12 +43,14 @@ class Batalla extends StatefulWidget {
   const Batalla({
     super.key,
     required this.cerebro,
+    this.mente,
     required this.perfil,
     required this.voz,
     required this.activa,
   });
 
   final Cerebro cerebro;
+  final Mente? mente;
   final Perfil perfil;
   final Voz voz;
 
@@ -87,6 +90,9 @@ class _BatallaState extends State<Batalla> {
 
   /// Cambia con cada interrupción, para que lo que quedó a medias no siga.
   var _ronda = 0;
+
+  /// La última respuesta pedida: si llega otra anterior, se descarta.
+  var _pedido = 0;
 
   late final AppLifecycleListener _ciclo;
 
@@ -175,6 +181,7 @@ class _BatallaState extends State<Batalla> {
   /// Corta lo que el bot esté diciendo u oyendo.
   void _interrumpir() {
     _ronda++;
+    _pedido++;
     _voz.callar();
     _reloj?.cancel();
     _hablando = false;
@@ -282,14 +289,24 @@ class _BatallaState extends State<Batalla> {
   void _contestar(Turno turno, {bool nuevo = false}) {
     _alFinal();
     _reloj?.cancel();
+    final cerebro = widget.cerebro;
+    final pensada = pensarRespuesta(
+      cerebro,
+      widget.mente,
+      turno.lineas,
+      antes: [
+        for (final t in _turnos)
+          if (t.respuesta case final r? when !r.crisis)
+            (rival: t.lineas, tu: [for (final v in r.versos) v.texto]),
+      ],
+      dicho: [..._dicho],
+      largo: _formato.lineas,
+    );
+    final pedido = ++_pedido;
     // Una pausa corta para que se sienta como un turno de batalla.
-    _reloj = Timer(const Duration(milliseconds: 500), () {
-      final cerebro = widget.cerebro;
-      final respuesta = cerebro.contestar(
-        turno.lineas,
-        _dicho,
-        _formato.lineas,
-      );
+    _reloj = Timer(const Duration(milliseconds: 500), () async {
+      final respuesta = await pensada;
+      if (!mounted || pedido != _pedido) return;
       _dicho.addAll(respuesta.versos);
       // Pedir otra rima no cuenta como otro verso, y una crisis no se anota.
       if (nuevo && !respuesta.crisis) {
@@ -330,6 +347,7 @@ class _BatallaState extends State<Batalla> {
 
   void _nuevaBatalla() {
     _silencio();
+    _pedido++;
     _reloj?.cancel();
     final anteriores = _turnos.where((t) => t.respuesta != null).toList();
     final (formato, pasadas) = (_formato, _pasadas);
@@ -347,6 +365,7 @@ class _BatallaState extends State<Batalla> {
           action: SnackBarAction(
             label: 'Deshacer',
             onPressed: () {
+              _pedido++;
               _reloj?.cancel();
               setState(() {
                 _turnos = anteriores;

@@ -24,6 +24,12 @@ const mensajeCrisis =
     'confianza o con la línea de emergencias o de ayuda de tu país. No tienes '
     'que pasar por esto a solas.';
 
+/// Un verso del modelo que no pasó la revisión, y por qué.
+typedef Rechazo = ({String verso, String motivo});
+
+/// Las sílabas que caben rapeando en un compás de la base.
+const _compas = 14;
+
 /// Sustantivos que no dicen nada: no sirven para rellenar un molde.
 const _vacias = {
   'todo', 'nada', 'algo', 'cosa', 'cosas', 'parte', 'tanto', 'mejor', 'vista',
@@ -64,6 +70,11 @@ class Respuesta {
 /// La respuesta del bot a un turno completo.
 class Contestacion {
   const Contestacion(this.versos, [this.colores = const []]);
+
+  /// La batalla se detiene: aquí no se rima.
+  static const pausa = Contestacion([
+    Respuesta(texto: mensajeCrisis, crisis: true),
+  ]);
 
   final List<Respuesta> versos;
 
@@ -172,29 +183,107 @@ class Cerebro {
     List<Respuesta> historial = const [],
     int? largo,
   ]) {
+    if (enCrisis(lineas)) return Contestacion.pausa;
     final lecturas = [for (final l in lineas) leer(l)!];
-    if (lecturas.any((l) => l.crisis) || leer(lineas.join(' '))!.crisis) {
-      return const Contestacion([
-        Respuesta(texto: mensajeCrisis, crisis: true),
-      ]);
-    }
-    final total = largo ?? lineas.length;
-    final destinos = esquema([for (final l in lecturas) l.palabraFinal], total);
     final dicho = [...historial], versos = <Respuesta>[];
-    for (final d in destinos) {
-      var verso = responder(lineas[d], dicho)!;
-      // Si una palabra no tiene rima, se sigue con la de otra línea.
-      for (final otra in lineas.reversed) {
-        if (verso.rima != null) break;
-        final intento = responder(otra, dicho)!;
-        if (intento.rima != null) verso = intento;
-      }
+    for (final d in _destinos(lecturas, largo)) {
+      final verso = _rimarCon(lineas, d, dicho);
       versos.add(verso);
       dicho.add(verso);
       // Sin ninguna rima posible, el bot lo reconoce una sola vez.
       if (verso.rima == null) break;
     }
     return Contestacion(versos, _pintar(lineas, lecturas, versos));
+  }
+
+  /// Si el usuario habla de hacerse daño, en una línea o entre varias.
+  bool enCrisis(List<String> lineas) =>
+      lineas.any((l) => leer(l)!.crisis) || leer(lineas.join(' '))!.crisis;
+
+  /// A qué línea del usuario le rima cada verso de la respuesta.
+  List<int> _destinos(List<Lectura> lecturas, int? largo) => esquema([
+    for (final l in lecturas) l.palabraFinal,
+  ], largo ?? lecturas.length);
+
+  /// La palabra con la que debe rimar cada verso de la respuesta.
+  List<String> rimasPedidas(List<String> lineas, [int? largo]) {
+    final lecturas = [for (final l in lineas) leer(l)!];
+    return [
+      for (final d in _destinos(lecturas, largo)) lecturas[d].palabraFinal,
+    ];
+  }
+
+  /// Un verso propio que rima con la línea [d], o con otra si esa no tiene rima.
+  Respuesta _rimarCon(List<String> lineas, int d, List<Respuesta> dicho) {
+    final verso = responder(lineas[d], dicho)!;
+    if (verso.rima != null) return verso;
+    for (final otra in lineas.reversed) {
+      final intento = responder(otra, dicho)!;
+      if (intento.rima != null) return intento;
+    }
+    return verso;
+  }
+
+  /// Dónde cae el acento, sin separar esdrújulas de sobresdrújulas.
+  static int _golpe(String palabra) =>
+      min(analizar(palabra).acentuacion.index, Acentuacion.esdrujula.index);
+
+  /// Revisa los versos que escribió el modelo para contestar a [lineas].
+  ///
+  /// Los que no cumplen van en `rechazos` y en la contestación los reemplaza un
+  /// verso de las reglas. Si ninguno sirve, no hay contestación.
+  ({Contestacion? contestacion, List<Rechazo> rechazos}) revisar(
+    List<String> lineas,
+    List<String> propuestos, [
+    List<Respuesta> historial = const [],
+    int? largo,
+  ]) {
+    final lecturas = [for (final l in lineas) leer(l)!];
+    final destinos = _destinos(lecturas, largo);
+    final rechazos = <Rechazo>[], versos = <Respuesta>[];
+    final dicho = {for (final h in historial) sinMarcas(h.texto.toLowerCase())};
+    final finales = <String>{};
+    for (final (i, d) in destinos.indexed) {
+      final texto = (propuestos.elementAtOrNull(i) ?? '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      final suya = lecturas[d].palabraFinal;
+      final mia = palabras(texto).lastOrNull;
+      final rima = mia == null ? null : tipoDeRima(mia, suya);
+      final motivo = switch (mia) {
+        null => 'falta el verso',
+        _ when mia == suya => 'termina con la misma palabra que él',
+        _ when rima == null => '«$mia» no rima con «$suya»',
+        // A una esdrújula se le contesta con otra: «cállate» no va con «calle».
+        _ when _golpe(mia) != _golpe(suya) =>
+          '«$mia» no lleva el acento en el mismo lugar que «$suya»',
+        _ when metrica(texto) > _compas => 'es muy largo para un compás',
+        _ when finales.contains(mia) => 'repite la palabra final «$mia»',
+        _ when dicho.contains(sinMarcas(texto.toLowerCase())) =>
+          'ya lo habías dicho',
+        _ => null,
+      };
+      if (motivo != null) {
+        rechazos.add((verso: texto, motivo: motivo));
+        versos.add(_rimarCon(lineas, d, [...historial, ...versos]));
+        continue;
+      }
+      finales.add(mia!);
+      versos.add(
+        Respuesta(
+          texto: texto,
+          palabraFinal: mia,
+          palabraUsuario: suya,
+          rima: rima,
+        ),
+      );
+    }
+    return (
+      contestacion: rechazos.length == destinos.length
+          ? null
+          : Contestacion(versos, _pintar(lineas, lecturas, versos)),
+      rechazos: rechazos,
+    );
   }
 
   /// Los colores de cada línea: los versos que riman entre sí los comparten.

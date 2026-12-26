@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
+import '../cerebro/mente.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/voz.dart';
@@ -19,11 +20,13 @@ class Inicio extends StatefulWidget {
   const Inicio({
     super.key,
     required this.cerebro,
+    this.mente,
     required this.perfil,
     required this.voz,
   });
 
   final Cerebro cerebro;
+  final Mente? mente;
   final Perfil perfil;
   final Voz voz;
 
@@ -82,6 +85,7 @@ class _InicioState extends State<Inicio> {
         children: [
           Batalla(
             cerebro: widget.cerebro,
+            mente: widget.mente,
             perfil: widget.perfil,
             voz: widget.voz,
             activa: _modulo == 0,

@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/aprende/lecciones.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
+import 'package:hipbot/cerebro/mente.dart';
 import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/voz.dart';
@@ -50,6 +51,19 @@ class VozFalsa implements Voz {
   }
 }
 
+/// Piensa hasta que la prueba completa [ideas].
+class MenteLenta implements Mente {
+  final pedidos = <Pedido>[];
+  final ideas = <Completer<Idea?>>[];
+
+  @override
+  Future<Idea?> pensar(Pedido pedido, Duration espera) {
+    pedidos.add(pedido);
+    ideas.add(Completer());
+    return ideas.last.future;
+  }
+}
+
 void main() {
   final lexico = File('assets/lexico.json').readAsStringSync();
 
@@ -60,7 +74,7 @@ void main() {
     voz = VozFalsa();
   });
 
-  Future<void> abrir(WidgetTester tester) {
+  Future<void> abrir(WidgetTester tester, {Mente? mente}) {
     // El tamaño de un teléfono.
     tester.view
       ..physicalSize = const Size(390, 844)
@@ -69,6 +83,7 @@ void main() {
     return tester.pumpWidget(
       HipbotApp(
         cerebro: Cerebro(lexico, azar: Random(7)),
+        mente: mente,
         perfil: perfil,
         voz: voz,
       ),
@@ -260,6 +275,37 @@ void main() {
       find.text('1 de ${lecciones.length} lecciones aprobadas'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('espera al modelo y descarta lo que llega tarde', (tester) async {
+    final mente = MenteLenta();
+    await abrir(tester, mente: mente);
+    await tester.ensureVisible(find.text('Soy el rey de la calle'));
+    await tester.tap(find.text('Soy el rey de la calle'));
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Buscando la rima…'), findsOneWidget);
+
+    const verso = 'Un rey de verdad no grita en el valle';
+    mente.ideas.single.complete((versos: [verso], crisis: false));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text(verso, findRichText: true), findsOneWidget);
+
+    // Otra rima: sabe lo que ya dijo.
+    await tester.tap(find.text('Otra rima'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(mente.pedidos.last.yaDicho, [verso]);
+
+    // La batalla se reinicia antes de que conteste.
+    await tester.tap(find.text('Nueva batalla'));
+    await tester.pump(const Duration(seconds: 1));
+    mente.ideas.last.complete((
+      versos: ['Me lo gritas al valle'],
+      crisis: false,
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Batallar con la voz'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   group('formatos', () {
