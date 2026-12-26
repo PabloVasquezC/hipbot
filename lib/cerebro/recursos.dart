@@ -7,7 +7,6 @@ library;
 import 'dart:math';
 
 import 'fonetica.dart';
-import 'versos.dart';
 
 /// Lo que el cerebro entendió de la línea del usuario.
 class Lectura {
@@ -16,8 +15,6 @@ class Lectura {
     required this.palabraFinal,
     required this.sonido,
     required this.silabas,
-    required this.intencion,
-    required this.tema,
     required this.crisis,
   });
 
@@ -28,10 +25,6 @@ class Lectura {
 
   /// Largo del verso en sílabas métricas.
   final int silabas;
-  final Intencion? intencion;
-
-  /// Una palabra de la línea que el bot puede retomar.
-  final String? tema;
 
   /// El usuario habla de hacerse daño: aquí no se rima.
   final bool crisis;
