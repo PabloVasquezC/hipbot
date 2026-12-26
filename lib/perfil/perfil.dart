@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cerebro/fonetica.dart';
+import '../etapas/etapas.dart';
 
 /// Una rima que el usuario quiso conservar, suya o del bot.
 @immutable
@@ -60,6 +61,7 @@ class Perfil extends ChangeNotifier {
   int _versos = 0;
   final _acentos = <Acentuacion, int>{};
   final _lecciones = <String>{};
+  final _etapas = <String, int>{};
   final _rimas = <RimaGuardada>[];
 
   /// Nombre de MC, o vacío si todavía no eligió uno.
@@ -72,12 +74,22 @@ class Perfil extends ChangeNotifier {
 
   bool aprendio(String leccion) => _lecciones.contains(leccion);
 
+  /// Las estrellas de una etapa, o 0 si no la ha superado.
+  int estrellas(String etapa) => _etapas[etapa] ?? 0;
+
+  /// La primera etapa está abierta; las demás, al superar la anterior.
+  bool abierta(int lugar) => lugar == 0 || estrellas(etapas[lugar - 1].id) > 0;
+
   /// Las rimas guardadas, de la más nueva a la más antigua.
   List<RimaGuardada> get rimas => List.unmodifiable(_rimas.reversed);
   bool tiene(RimaGuardada rima) => _rimas.contains(rima);
 
   bool get vacio =>
-      _nombre.isEmpty && _versos == 0 && _lecciones.isEmpty && _rimas.isEmpty;
+      _nombre.isEmpty &&
+      _versos == 0 &&
+      _lecciones.isEmpty &&
+      _etapas.isEmpty &&
+      _rimas.isEmpty;
 
   set nombre(String valor) {
     _nombre = valor.trim();
@@ -97,6 +109,13 @@ class Perfil extends ChangeNotifier {
 
   void completarLeccion(String id) {
     if (_lecciones.add(id)) _cambio();
+  }
+
+  /// Guarda las estrellas de una etapa si mejoran las que tenía.
+  void superarEtapa(String id, int ganadas) {
+    if (ganadas <= estrellas(id)) return;
+    _etapas[id] = ganadas;
+    _cambio();
   }
 
   void guardarRima(RimaGuardada rima) {
@@ -128,6 +147,7 @@ class Perfil extends ChangeNotifier {
     _batallas = _versos = 0;
     _acentos.clear();
     _lecciones.clear();
+    _etapas.clear();
     _rimas.clear();
   }
 
@@ -139,6 +159,8 @@ class Perfil extends ChangeNotifier {
       (k, v) => _acentos[Acentuacion.values.byName(k)] = v as int,
     );
     _lecciones.addAll((d['lecciones'] as List).cast<String>());
+    // Los perfiles anteriores a la versión 1.4.0 no traen etapas.
+    _etapas.addAll((d['etapas'] as Map? ?? const {}).cast<String, int>());
     for (final r in d['rimas'] as List) {
       _rimas.add(
         RimaGuardada(r['texto'] as String, delBot: r['delBot'] as bool),
@@ -159,6 +181,7 @@ class Perfil extends ChangeNotifier {
                 key.name: value,
             },
             'lecciones': _lecciones.toList(),
+            'etapas': _etapas,
             'rimas': [
               for (final r in _rimas) {'texto': r.texto, 'delBot': r.delBot},
             ],

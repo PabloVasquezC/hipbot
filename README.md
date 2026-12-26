@@ -11,10 +11,13 @@ internet.
 - **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. El marcador junto a
   cada verso lo guarda en el perfil.
   Con el micrófono la batalla es hablada: ver «Voz y base».
+- **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
+  tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
+  en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
 - **Aprende** (`lib/aprende/lecciones.dart`): lecciones de recursos literarios con
   ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
   (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
-- **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso y rimas guardadas.
+- **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
 
 ## Correr la app
