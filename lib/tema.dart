@@ -10,7 +10,6 @@ class Colores extends ThemeExtension<Colores> {
     required this.rima,
     required this.verso,
     required this.versoTexto,
-    required this.versoRima,
   });
 
   final Color fondo;
@@ -23,7 +22,6 @@ class Colores extends ThemeExtension<Colores> {
   /// Línea del usuario.
   final Color verso;
   final Color versoTexto;
-  final Color versoRima;
 
   static const dia = Colores(
     fondo: Color(0xFFFFCB14),
@@ -32,7 +30,6 @@ class Colores extends ThemeExtension<Colores> {
     rima: Color(0xFFD42513),
     verso: Color(0xFF17150F),
     versoTexto: Color(0xFFFFFFFF),
-    versoRima: Color(0xFFFFCB14),
   );
   static const noche = Colores(
     fondo: Color(0xFF14297F),
@@ -41,8 +38,19 @@ class Colores extends ThemeExtension<Colores> {
     rima: Color(0xFFFFCB14),
     verso: Color(0xFFFFCB14),
     versoTexto: Color(0xFF17150F),
-    versoRima: Color(0xFFB01A0B),
   );
+
+  /// Fondos para las sílabas que riman, siempre con letra [tintaPar]. Son los
+  /// mismos en todas partes para que cada par se reconozca de una línea a otra.
+  static const pares = [
+    Color(0xFF7CCBFF), // celeste
+    Color(0xFFFFA35C), // naranja
+    Color(0xFF8DE58B), // verde
+    Color(0xFFCBA8FF), // lila
+    Color(0xFFFF9DBB), // rosa
+    Color(0xFF5FE0D0), // turquesa
+  ];
+  static const tintaPar = Color(0xFF17150F);
 
   static Colores de(BuildContext context) =>
       Theme.of(context).extension<Colores>()!;
