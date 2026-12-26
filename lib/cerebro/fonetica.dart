@@ -3,6 +3,8 @@
 /// Usa pronunciación latinoamericana: z y c suenan como s, ll como y, v como b.
 library;
 
+import 'dart:math';
+
 /// Repone la tilde de una palabra escrita sin ella.
 typedef Tildar = String Function(String palabra);
 
@@ -294,10 +296,7 @@ Sonido analizar(String palabra) {
   // En las esdrújulas la sílaba del medio no cuenta para la asonante.
   if (ultimas.length > 2) ultimas = [ultimas.first, ultimas.last];
   if (ultimas.length == 2) {
-    ultimas = [
-      ultimas[0],
-      const {'i': 'e', 'u': 'o'}[ultimas[1]] ?? ultimas[1],
-    ];
+    ultimas = [ultimas[0], vocalCercana[ultimas[1]] ?? ultimas[1]];
   }
 
   return Sonido(
@@ -342,14 +341,92 @@ TipoRima? tipoDeRima(String a, String b) {
 /// Es la medida de la rima multisilábica.
 int vocalesEnComun(String lineaA, String lineaB) {
   List<String> vocales(String linea) =>
-      [for (final p in palabras(linea)) ...analizar(p).vocales].reversed
-          .toList();
+      vocalesDeVerso(palabras(linea)).reversed.toList();
   final a = vocales(lineaA), b = vocales(lineaB);
   var n = 0;
   while (n < a.length && n < b.length && a[n] == b[n]) {
     n++;
   }
   return n;
+}
+
+/// Si dos palabras seguidas se dicen de corrido: «casa entera», ca-saen-te-ra.
+bool seUnen(String previa, String esta) {
+  // «Soy el» se dice «so-yel» y «la huella», «la-güella»: esa vocal hace de
+  // consonante y no se une a la otra palabra.
+  if ((previa.length > 1 && previa.endsWith('y')) ||
+      RegExp('^h[iu][eé]').hasMatch(esta)) {
+    return false;
+  }
+  final a = analizar(previa).silabas.last, b = analizar(esta).silabas.first;
+  return a.isNotEmpty && a.last.vocal && b.isNotEmpty && b.first.vocal;
+}
+
+/// La vocal de cada sílaba del verso tal como se dice. Una sinalefa cuenta como
+/// una sílaba y vale su última vocal: en «no es nada» se oye e-a-a, se una o no.
+/// Antes del último acento no se une: «mi alma» suena i-a-a.
+///
+/// Con [cierra] en false, [ps] es solo el comienzo de un verso.
+List<String> vocalesDeVerso(List<String> ps, {bool cierra = true}) {
+  final salida = <String>[];
+  for (final (i, p) in ps.indexed) {
+    final sonido = analizar(p);
+    if (sonido.vocales.isEmpty) continue;
+    final esFinal = cierra && i == ps.length - 1 && sonido.tonica == 0;
+    if (i > 0 && salida.isNotEmpty && !esFinal && seUnen(ps[i - 1], p)) {
+      salida.removeLast();
+    }
+    salida.addAll(sonido.vocales);
+  }
+  return salida;
+}
+
+/// Al final y sin acento, la i suena como e y la u como o.
+const vocalCercana = {'i': 'e', 'u': 'o'};
+
+/// Lo que hay que respetar al contestar un verso: dónde lleva el último acento
+/// y sus últimas vocales, tres o todas las que haya desde ese acento.
+class Cierre {
+  const Cierre(this.acentuacion, this.vocales);
+
+  factory Cierre.de(String verso, {Tildar tildar = ponerTilde}) {
+    final ps = [
+      for (final p in palabras(verso))
+        // «Te gané xd»: lo que no tiene vocales no se pronuncia.
+        if (analizar(tildar(p)).vocales.isNotEmpty) tildar(p),
+    ];
+    if (ps.isEmpty) return const Cierre(Acentuacion.llana, []);
+    return Cierre.con(analizar(ps.last), vocalesDeVerso(ps));
+  }
+
+  /// [vocales] son las del verso, que termina en la palabra [ultima].
+  factory Cierre.con(Sonido ultima, List<String> vocales) {
+    final desdeAcento = ultima.silabas.length - ultima.tonica;
+    final largo = min(vocales.length, max(3, desdeAcento));
+    return Cierre(ultima.acentuacion, vocales.sublist(vocales.length - largo));
+  }
+
+  final Acentuacion acentuacion;
+  final List<String> vocales;
+
+  /// Cuántas vocales de este cierre repite [otro], desde el final y sin saltos.
+  int calzan(Cierre otro) {
+    var n = 0;
+    while (n < vocales.length &&
+        n < otro.vocales.length &&
+        vocales[vocales.length - 1 - n] ==
+            otro.vocales[otro.vocales.length - 1 - n]) {
+      n++;
+    }
+    return n;
+  }
+
+  /// Si [otro] cierra con el mismo acento y todas estas vocales.
+  bool respetadoPor(Cierre otro) =>
+      acentuacion == otro.acentuacion && calzan(otro) == vocales.length;
+
+  @override
+  String toString() => '${vocales.join('-')} (${acentuacion.nombre})';
 }
 
 /// Sílabas métricas: une vocales entre palabras y ajusta por el acento final.
@@ -365,19 +442,7 @@ int metrica(String linea) => rangoMetrico(linea).$1;
   for (var i = 0; i < sonidos.length; i++) {
     total += sonidos[i].silabas.length;
     if (i == 0) continue;
-    // «Soy el» se dice «so-yel» y «la huella», «la-güella»: esa vocal hace de
-    // consonante y no se une a la otra palabra.
-    if ((ps[i - 1].length > 1 && ps[i - 1].endsWith('y')) ||
-        RegExp('^h[iu][eé]').hasMatch(ps[i])) {
-      continue;
-    }
-    final previa = sonidos[i - 1].silabas.last, esta = sonidos[i].silabas.first;
-    if (previa.isNotEmpty &&
-        previa.last.vocal &&
-        esta.isNotEmpty &&
-        esta.first.vocal) {
-      sinalefas++;
-    }
+    if (seUnen(ps[i - 1], ps[i])) sinalefas++;
   }
   total = switch (sonidos.last.acentuacion) {
     Acentuacion.aguda => total + 1,

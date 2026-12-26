@@ -14,6 +14,7 @@ class Lectura {
     required this.texto,
     required this.palabraFinal,
     required this.sonido,
+    required this.cierre,
     required this.silabas,
     required this.crisis,
   });
@@ -23,6 +24,9 @@ class Lectura {
   final String palabraFinal;
   final Sonido sonido;
 
+  /// Las últimas vocales y el acento, que la respuesta tiene que repetir.
+  final Cierre cierre;
+
   /// Largo del verso en sílabas métricas.
   final int silabas;
 
@@ -31,30 +35,77 @@ class Lectura {
 }
 
 class Propuesta {
-  const Propuesta(
-    this.texto,
-    this.palabraFinal,
-    this.puntos,
-    this.rima, {
-    this.molde,
-  });
+  /// Un remate, que ya viene escrito entero.
+  Propuesta.remate(Remate r, this.puntos, this.rima)
+    : palabraFinal = r.palabraFinal,
+      sonido = r.sonido,
+      cierre = r.cierre,
+      molde = null,
+      _texto = r.texto;
 
-  final String texto;
+  /// La frase con hueco [m] rellenada con [e].
+  Propuesta.molde(Molde m, Entrada e, this.puntos, this.rima)
+    : palabraFinal = e.palabra,
+      sonido = e.sonido,
+      cierre = m.cierreCon(e),
+      molde = m.texto,
+      _texto = null;
+
   final String palabraFinal;
+  final Sonido sonido;
+  final Cierre cierre;
   final double puntos;
   final TipoRima rima;
 
   /// La frase con hueco de la que salió, o null si es un remate.
   final String? molde;
+  final String? _texto;
+
+  // Se proponen miles y se dicen pocas: la frase se arma al pedirla.
+  late final String texto =
+      _texto ?? molde!.replaceFirst(RegExp(r'\{\w+\}'), palabraFinal);
 }
 
-typedef Remate = ({String texto, String palabraFinal, Sonido sonido});
-typedef Entrada = ({String palabra, String clase, int puesto});
+typedef Remate = ({
+  String texto,
+  String palabraFinal,
+  Sonido sonido,
+  Cierre cierre,
+});
+typedef Entrada = ({String palabra, String clase, int puesto, Sonido sonido});
+
+/// Una frase con hueco al final: «hoy no te salva ni el {nm}».
+class Molde {
+  Molde(this.texto) : clase = RegExp(r'\{(\w+)\}').firstMatch(texto)![1]! {
+    final antes = palabras(texto.substring(0, texto.indexOf('{')));
+    _previa = antes.last;
+    final vocales = vocalesDeVerso(antes, cierra: false);
+    _vocales = vocales.sublist(max(0, vocales.length - 3));
+  }
+
+  final String texto;
+  final String clase;
+  late final String _previa;
+  late final List<String> _vocales;
+
+  Cierre cierreCon(Entrada e) {
+    final suyas = e.sonido.vocales;
+    // Una palabra larga trae sola todas las vocales que se comparan.
+    if (suyas.length > 3) return Cierre.con(e.sonido, suyas);
+    if (e.sonido.tonica > 0 && seUnen(_previa, e.palabra)) {
+      return Cierre.con(e.sonido, [
+        ..._vocales.take(_vocales.length - 1),
+        ...suyas,
+      ]);
+    }
+    return Cierre.con(e.sonido, [..._vocales, ...suyas]);
+  }
+}
 
 /// Los versos y palabras del bot, ordenados por cómo riman.
 class Saber {
   final List<Remate> remates = [];
-  final Map<String, List<String>> moldes = {};
+  final Map<String, List<Molde>> moldes = {};
   final Map<String, List<Entrada>> porConsonante = {};
   final Map<String, List<Entrada>> porAsonante = {};
 
@@ -79,20 +130,14 @@ Iterable<Propuesta> _buscar(
   for (final r in saber.remates) {
     if (coincide(r.sonido)) {
       // Un remate escrito a mano vale más que un molde rellenado.
-      yield Propuesta(r.texto, r.palabraFinal, base + 30, tipo);
+      yield Propuesta.remate(r, base + 30, tipo);
     }
   }
   for (final e in lexico) {
     // Las palabras menos comunes pierden puntos de a poco.
     final puntos = base - min(14, e.puesto / 90);
-    for (final molde in saber.moldes[e.clase] ?? const <String>[]) {
-      yield Propuesta(
-        molde.replaceFirst('{${e.clase}}', e.palabra),
-        e.palabra,
-        puntos,
-        tipo,
-        molde: molde,
-      );
+    for (final molde in saber.moldes[e.clase] ?? const <Molde>[]) {
+      yield Propuesta.molde(molde, e, puntos, tipo);
     }
   }
 }

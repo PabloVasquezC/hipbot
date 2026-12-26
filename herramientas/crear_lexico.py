@@ -43,7 +43,7 @@ VETADAS = re.compile(
     r"mexican|chilen|argentin|colomb|cuban|venezol|peruan|boliv|brasil|español|italian|grieg|europe|soviét|turc|"
     r"vícti|herid|explosiv|dispar|bala|arma|guerr|atenta|"
     r"islam|satan|esquizo|prostib|narco|alcohol|indigen|aborigen|psiquiat|quirurg|inmunol|lacte|generalisimo|"
-    r"secuestr|genoc|holoc|racis|inmigr|refugi|sepult|cruc)", re.I)
+    r"tumor|secuestr|genoc|holoc|racis|inmigr|refugi|sepult|cruc)", re.I)
 
 # Verbos que no deben salir con pronombre: «mátalo», «cógeme».
 VERBOS_VETADOS = re.compile(r"^(mat|jod|cog|met|chup|toc|desnud|dispar|golpe|peg|cort|quem|tir[ae]te|abr[ae]t|com[ea]me|castig|odi|demand|muer|mor|pierd|acos|mint|desead|dese|ama|cas|acuest|acost|amenaz)")
