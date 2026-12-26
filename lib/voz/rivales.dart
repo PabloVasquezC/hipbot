@@ -12,6 +12,7 @@ enum Rival {
     metal: true,
     saludo: 'mi flow es robótico',
     color: 0xFF2560D8,
+    escenario: 0xFFFFCB14,
   ),
   dora(
     'Reina Dora',
@@ -54,7 +55,8 @@ enum Rival {
     required this.saludo,
     required this.color,
     this.metal = false,
-  });
+    int? escenario,
+  }) : escenario = escenario ?? color;
 
   final String nombre;
   final String estilo;
@@ -71,4 +73,7 @@ enum Rival {
 
   /// El color de sus ojos.
   final int color;
+
+  /// El que ilumina la batalla contra él. Si no se dice, el de sus ojos.
+  final int escenario;
 }

@@ -22,10 +22,10 @@ class ListaEtapas extends StatelessWidget {
       final c = Colores.de(context);
       final superadas = etapas.where((e) => perfil.estrellas(e.id) > 0).length;
       final estrellas = etapas.fold(0, (n, e) => n + perfil.estrellas(e.id));
-      final texto = TextStyle(fontSize: 16, height: 1.4, color: c.tinta);
+      final texto = TextStyle(fontSize: 16, height: 1.4, color: c.sobreAcento);
       return Pagina(
-        hijos: [
-          Text('Etapas', style: titular(c.tinta, 28)),
+        cabeza: [
+          Text('Etapas', style: titular(c.sobreAcento, 34)),
           const SizedBox(height: 8),
           Text(
             'Responde mis líneas cumpliendo la regla de cada etapa. Al '
@@ -33,16 +33,17 @@ class ListaEtapas extends StatelessWidget {
             style: texto,
           ),
           const SizedBox(height: 16),
-          Text(rangoPor(superadas), style: titular(c.tinta, 20)),
+          Text(rangoPor(superadas), style: titular(c.sobreAcento, 20)),
           const SizedBox(height: 8),
-          Barra(valor: superadas, total: etapas.length),
+          Barra(valor: superadas, total: etapas.length, color: c.sobreAcento),
           const SizedBox(height: 6),
           Text(
             '$superadas de ${etapas.length} etapas superadas, $estrellas de '
             '${etapas.length * 3} estrellas',
-            style: TextStyle(fontSize: 14, color: c.tinta),
+            style: TextStyle(fontSize: 14, color: c.sobreAcento),
           ),
-          const SizedBox(height: 20),
+        ],
+        hijos: [
           for (final (i, e) in etapas.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -78,9 +79,9 @@ class _Fila extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Colores.de(context);
     final cerrada = onTap == null;
-    // La que toca jugar resalta con el color de los versos del usuario.
+    // La que toca jugar resalta con el acento.
     final toca = !cerrada && estrellas == 0;
-    final tinta = toca ? c.versoTexto : c.tinta;
+    final tinta = toca ? c.sobreAcento : c.tinta;
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -89,7 +90,7 @@ class _Fila extends StatelessWidget {
           color: cerrada
               ? c.tarjeta.withValues(alpha: 0.45)
               : toca
-              ? c.verso
+              ? c.acento
               : c.tarjeta,
           borderRadius: BorderRadius.circular(18),
           clipBehavior: Clip.antiAlias,

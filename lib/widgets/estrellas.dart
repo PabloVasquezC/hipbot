@@ -19,7 +19,7 @@ class Estrellas extends StatelessWidget {
           Icon(
             i < ganadas ? Icons.star : Icons.star_border,
             size: tamano,
-            color: Colores.de(context).tinta,
+            color: Colores.de(context).rima,
           ),
       ],
     ),

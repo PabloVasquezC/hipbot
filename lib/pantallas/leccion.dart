@@ -48,9 +48,11 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
     final l = widget.leccion;
     final cuerpo = TextStyle(fontSize: 16, height: 1.45, color: c.tinta);
     return Scaffold(
+      // Las ondas de la cabeza siguen por detrás de la barra.
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: c.fondo,
-        foregroundColor: c.tinta,
+        backgroundColor: fondoDeBarra(c),
+        foregroundColor: c.sobreAcento,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -59,12 +61,13 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
         ),
       ),
       body: Pagina(
-        hijos: [
+        cabeza: [
           Semantics(
             header: true,
-            child: Text(l.titulo, style: titular(c.tinta, 28)),
+            child: Text(l.titulo, style: titular(c.sobreAcento, 30)),
           ),
-          const SizedBox(height: 12),
+        ],
+        hijos: [
           Text(l.explicacion, style: cuerpo),
           if (l.pasos.isNotEmpty) ...[
             const Subtitulo('Cómo se arma'),
@@ -380,11 +383,11 @@ class _PreguntaVistaState extends State<_PreguntaVista> {
                   onPressed: acerto ? null : () => _elegir(i),
                   style: OutlinedButton.styleFrom(
                     alignment: Alignment.centerLeft,
-                    backgroundColor: _elegida == i ? c.tinta : null,
-                    disabledBackgroundColor: _elegida == i ? c.tinta : null,
-                    foregroundColor: _elegida == i ? c.tarjeta : c.tinta,
+                    backgroundColor: _elegida == i ? c.acento : null,
+                    disabledBackgroundColor: _elegida == i ? c.acento : null,
+                    foregroundColor: _elegida == i ? c.sobreAcento : c.tinta,
                     disabledForegroundColor: _elegida == i
-                        ? c.tarjeta
+                        ? c.sobreAcento
                         : c.tinta,
                     side: BorderSide(color: c.tinta.withValues(alpha: 0.6)),
                     minimumSize: const Size(48, 48),

@@ -43,11 +43,14 @@ class _InicioState extends State<Inicio> {
   void _abrirLeccion(Leccion leccion, {String? volver}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PantallaLeccion(
-          leccion: leccion,
-          cerebro: widget.cerebro,
-          perfil: widget.perfil,
-          volver: volver ?? 'Volver a las lecciones',
+        builder: (_) => ConAcento(
+          Colores.aprende,
+          child: PantallaLeccion(
+            leccion: leccion,
+            cerebro: widget.cerebro,
+            perfil: widget.perfil,
+            volver: volver ?? 'Volver a las lecciones',
+          ),
         ),
       ),
     );
@@ -56,23 +59,29 @@ class _InicioState extends State<Inicio> {
   void _abrirColorear() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Colorear(tildar: widget.cerebro.tildar),
+        builder: (_) => ConAcento(
+          Colores.aprende,
+          child: Colorear(tildar: widget.cerebro.tildar),
+        ),
       ),
     );
   }
 
   void _abrirEtapa(int lugar, {bool reemplazar = false}) {
     final ruta = MaterialPageRoute<void>(
-      builder: (_) => Partida(
-        lugar: lugar,
-        cerebro: widget.cerebro,
-        perfil: widget.perfil,
-        voz: widget.voz,
-        onLeccion: (id) => _abrirLeccion(
-          lecciones.firstWhere((l) => l.id == id),
-          volver: 'Volver a la etapa',
+      builder: (_) => ConAcento(
+        Colores.etapas,
+        child: Partida(
+          lugar: lugar,
+          cerebro: widget.cerebro,
+          perfil: widget.perfil,
+          voz: widget.voz,
+          onLeccion: (id) => _abrirLeccion(
+            lecciones.firstWhere((l) => l.id == id),
+            volver: 'Volver a la etapa',
+          ),
+          onSiguiente: () => _abrirEtapa(lugar + 1, reemplazar: true),
         ),
-        onSiguiente: () => _abrirEtapa(lugar + 1, reemplazar: true),
       ),
     );
     final navegador = Navigator.of(context);
@@ -82,7 +91,17 @@ class _InicioState extends State<Inicio> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.perfil,
+    builder: (_, _) => ConAcento(switch (_modulo) {
+      0 => Color(widget.perfil.rival.escenario),
+      1 => Colores.etapas,
+      2 => Colores.aprende,
+      _ => Colores.perfil,
+    }, child: Builder(builder: _modulos)),
+  );
+
+  Widget _modulos(BuildContext context) {
     final c = Colores.de(context);
     return Scaffold(
       // Los módulos siguen vivos al cambiar: la batalla no se pierde.
@@ -114,7 +133,7 @@ class _InicioState extends State<Inicio> {
         onDestinationSelected: _ir,
         backgroundColor: c.tarjeta,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: c.tinta,
+        indicatorColor: c.acento,
         labelTextStyle: WidgetStatePropertyAll(
           TextStyle(
             fontFamily: 'Rubik',
@@ -132,7 +151,7 @@ class _InicioState extends State<Inicio> {
           ])
             NavigationDestination(
               icon: Icon(icono, color: c.tinta),
-              selectedIcon: Icon(icono, color: c.fondo),
+              selectedIcon: Icon(icono, color: c.sobreAcento),
               label: nombre,
             ),
         ],

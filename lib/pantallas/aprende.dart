@@ -27,22 +27,23 @@ class Aprende extends StatelessWidget {
       builder: (context, _) {
         final hechas = lecciones.where((l) => perfil.aprendio(l.id)).length;
         return Pagina(
-          hijos: [
-            Text('Aprende', style: titular(c.tinta, 28)),
+          cabeza: [
+            Text('Aprende', style: titular(c.sobreAcento, 34)),
             const SizedBox(height: 8),
             Text(
               'Recursos literarios y estructuras poéticas, con ejemplos y '
               'espacio para practicar.',
-              style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
+              style: TextStyle(fontSize: 16, height: 1.4, color: c.sobreAcento),
             ),
             const SizedBox(height: 16),
-            Barra(valor: hechas, total: lecciones.length),
+            Barra(valor: hechas, total: lecciones.length, color: c.sobreAcento),
             const SizedBox(height: 6),
             Text(
               '$hechas de ${lecciones.length} lecciones aprobadas',
-              style: TextStyle(fontSize: 14, color: c.tinta),
+              style: TextStyle(fontSize: 14, color: c.sobreAcento),
             ),
-            const SizedBox(height: 20),
+          ],
+          hijos: [
             Tarjeta(
               relleno: EdgeInsets.zero,
               child: ListTile(
@@ -141,7 +142,7 @@ class _Fila extends StatelessWidget {
       ),
       trailing: Icon(
         hecha ? Icons.check_circle : Icons.chevron_right,
-        color: c.tinta,
+        color: hecha ? c.acento : c.tinta,
         semanticLabel: hecha ? 'Aprobada' : null,
       ),
     );

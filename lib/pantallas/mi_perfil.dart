@@ -99,34 +99,28 @@ class _MiPerfilState extends State<MiPerfil> {
       final c = Colores.de(context);
       final nombre = _perfil.nombre;
       return Pagina(
-        hijos: [
-          Text('Mi perfil', style: titular(c.tinta, 28)),
-          const SizedBox(height: 16),
-          Tarjeta(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Nombre de MC',
-                  style: TextStyle(fontSize: 14, color: c.tinta),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  nombre.isEmpty ? 'Sin nombre todavía' : nombre,
-                  style: titular(c.tinta, 24),
-                ),
-                TextButton(
-                  onPressed: _cambiarNombre,
-                  style: botonTexto(c).copyWith(
-                    padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-                  ),
-                  child: Text(
-                    nombre.isEmpty ? 'Elegir nombre' : 'Cambiar nombre',
-                  ),
-                ),
-              ],
+        cabeza: [
+          Text('Mi perfil', style: titular(c.sobreAcento, 20)),
+          const SizedBox(height: 12),
+          Text(
+            nombre.isEmpty ? 'Sin nombre todavía' : nombre,
+            style: titular(c.sobreAcento, 34),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: _cambiarNombre,
+              style: botonTexto(c).copyWith(
+                foregroundColor: WidgetStatePropertyAll(c.sobreAcento),
+                padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+              ),
+              child: Text(
+                nombre.isEmpty ? 'Elegir nombre de MC' : 'Cambiar nombre',
+              ),
             ),
           ),
+        ],
+        hijos: [
           const Subtitulo('Mi progreso'),
           _progreso(c),
           const Subtitulo('Rimas guardadas'),
@@ -245,12 +239,12 @@ class _MiPerfilState extends State<MiPerfil> {
               onSelected: (_) => setState(() => _filtro = f),
               showCheckmark: false,
               backgroundColor: c.fondo,
-              selectedColor: c.tinta,
+              selectedColor: c.acento,
               side: BorderSide(color: c.tinta),
               labelStyle: TextStyle(
                 fontFamily: 'Rubik',
                 fontSize: 15,
-                color: _filtro == f ? c.fondo : c.tinta,
+                color: _filtro == f ? c.sobreAcento : c.tinta,
               ),
             ),
         ],

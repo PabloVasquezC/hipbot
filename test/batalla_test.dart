@@ -10,6 +10,7 @@ import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
 import 'package:hipbot/voz/voz.dart';
+import 'package:hipbot/widgets/escenario.dart';
 import 'package:hipbot/widgets/verso.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -71,12 +72,17 @@ void main() {
     voz = VozFalsa();
   });
 
-  Future<void> abrir(WidgetTester tester) {
+  Future<void> abrir(WidgetTester tester, {bool animada = false}) {
     // El tamaño de un teléfono.
     tester.view
       ..physicalSize = const Size(390, 844)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // Mientras suena la pista el escenario no para de moverse, y pumpAndSettle
+    // esperaría para siempre.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures(disableAnimations: !animada);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     return tester.pumpWidget(
       HipbotApp(
         cerebro: Cerebro(lexico, azar: Random(7)),
@@ -222,7 +228,7 @@ void main() {
     await abrir(t);
     await t.tap(find.text('Mi perfil'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Elegir nombre'));
+    await t.tap(find.text('Elegir nombre de MC'));
     await t.pumpAndSettle();
     await t.enterText(
       find.descendant(
@@ -283,6 +289,8 @@ void main() {
       expect(versos(t), hasLength(8));
       expect(perfil.versos, 4);
       expect(perfil.batallas, 1);
+      await t.ensureVisible(find.byTooltip('Guardar mi verso'));
+      await t.pumpAndSettle();
       await t.tap(find.byTooltip('Guardar mi verso'));
       await t.pumpAndSettle();
       expect(perfil.rimas.single.texto, cuarteta);
@@ -404,6 +412,24 @@ void main() {
       await t.pumpAndSettle();
       expect(voz.pista, isNull);
       expect(voz.verso, isNull);
+    });
+
+    testWidgets('el escenario se mueve solo mientras suena la pista', (
+      t,
+    ) async {
+      await abrir(t, animada: true);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Poner la pista'));
+      await t.pump();
+      await t.pump();
+      expect(
+        t.widget<Escenario>(find.byType(Escenario).first).golpe,
+        Duration(microseconds: 60000000 ~/ Pista.boombap.bpm),
+      );
+      expect(t.hasRunningAnimations, isTrue);
+      await t.tap(find.byTooltip('Apagar la pista'));
+      await t.pumpAndSettle();
+      expect(t.hasRunningAnimations, isFalse);
     });
 
     testWidgets('respeta la pista apagada', (t) async {

@@ -235,9 +235,11 @@ class _PartidaState extends State<Partida> {
   Widget build(BuildContext context) {
     final c = Colores.de(context);
     return Scaffold(
+      // Las ondas de la cabeza siguen por detrás de la barra.
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: c.fondo,
-        foregroundColor: c.tinta,
+        backgroundColor: fondoDeBarra(c),
+        foregroundColor: c.sobreAcento,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -250,11 +252,24 @@ class _PartidaState extends State<Partida> {
             fontFamily: 'Rubik',
             fontSize: 17,
             fontWeight: FontWeight.w600,
-            color: c.tinta,
+            color: c.sobreAcento,
           ),
         ),
       ),
       body: Pagina(
+        cabeza: switch (_fase) {
+          _Fase.presentacion => [_robot(alto: 180)],
+          // Con el teclado abierto se achica, para que se vea el botón.
+          _Fase.jugando || _Fase.juicio => [
+            _robot(
+              hablando: _juicio == null,
+              alto: MediaQuery.viewInsetsOf(context).bottom > 0 ? 60 : 110,
+            ),
+          ],
+          _Fase.superada => [_robot(hablando: true, alto: 180)],
+          _Fase.perdida => [_robot()],
+          _Fase.crisis => const [SizedBox(height: 24)],
+        },
         hijos: switch (_fase) {
           _Fase.presentacion => _presentacion(c),
           _Fase.jugando || _Fase.juicio => _juego(c),
@@ -296,8 +311,6 @@ class _PartidaState extends State<Partida> {
     final e = _etapa;
     final ganadas = widget.perfil.estrellas(e.id);
     return [
-      _robot(alto: 180),
-      const SizedBox(height: 16),
       Semantics(
         header: true,
         child: Text(e.nombre, style: titular(c.tinta, 28)),
@@ -384,16 +397,10 @@ class _PartidaState extends State<Partida> {
     final juicio = _juicio;
     final bien = juicio?.fallo == Fallo.ninguno;
     final hechas = _actual + (bien ? 1 : 0);
-    final libre =
-        MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom;
     return [
       _marcador(c),
       const SizedBox(height: 8),
       Barra(valor: hechas, total: _rondas.length),
-      const SizedBox(height: 12),
-      // Con el teclado abierto se achica, para que se vea el botón.
-      _robot(hablando: juicio == null, alto: libre < 560 ? 60 : 110),
       const SizedBox(height: 12),
       if (juicio == null)
         ..._pregunta(c)
@@ -505,8 +512,6 @@ class _PartidaState extends State<Partida> {
     final ganadas = estrellasPor(_fallos);
     final ultima = widget.lugar == etapas.length - 1;
     return [
-      _robot(hablando: true, alto: 180),
-      const SizedBox(height: 20),
       Center(child: Estrellas(ganadas, tamano: 56)),
       const SizedBox(height: 16),
       Semantics(
@@ -539,8 +544,6 @@ class _PartidaState extends State<Partida> {
   }
 
   List<Widget> _perdida(Colores c) => [
-    _robot(),
-    const SizedBox(height: 16),
     Text('Esta la gané yo', style: titular(c.tinta, 28)),
     const SizedBox(height: 14),
     _lineas(c, _juicio!),

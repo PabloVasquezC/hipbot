@@ -5,6 +5,7 @@ import 'cerebro/cerebro.dart';
 import 'pantallas/inicio.dart';
 import 'perfil/perfil.dart';
 import 'tema.dart';
+import 'voz/rivales.dart';
 import 'voz/voz.dart';
 
 Future<void> main() async {
@@ -32,8 +33,7 @@ class HipbotApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Hipbot',
     debugShowCheckedModeBanner: false,
-    theme: crearTema(Brightness.light),
-    darkTheme: crearTema(Brightness.dark),
+    theme: crearTema(Color(Rival.hipbot.escenario)),
     home: Inicio(cerebro: cerebro, perfil: perfil, voz: voz),
   );
 }

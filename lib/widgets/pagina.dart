@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../tema.dart';
+import 'escenario.dart';
 
 /// Títulos de la app.
 TextStyle titular(Color color, double tamano) => TextStyle(
@@ -11,8 +12,8 @@ TextStyle titular(Color color, double tamano) => TextStyle(
 );
 
 ButtonStyle botonLleno(Colores c) => FilledButton.styleFrom(
-  backgroundColor: c.tinta,
-  foregroundColor: c.fondo,
+  backgroundColor: c.acento,
+  foregroundColor: c.sobreAcento,
   minimumSize: const Size(80, 52),
   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
   textStyle: const TextStyle(
@@ -20,6 +21,13 @@ ButtonStyle botonLleno(Colores c) => FilledButton.styleFrom(
     fontSize: 16,
     fontWeight: FontWeight.w600,
   ),
+);
+
+/// Transparente arriba del todo y del color del acento al desplazar la página.
+Color fondoDeBarra(Colores c) => WidgetStateColor.resolveWith(
+  (estados) => estados.contains(WidgetState.scrolledUnder)
+      ? c.acento
+      : c.acento.withValues(alpha: 0),
 );
 
 ButtonStyle botonTexto(Colores c) => TextButton.styleFrom(
@@ -52,27 +60,56 @@ InputDecoration decorarCampo(Colores c, {String? etiqueta, String? ejemplo}) =>
 
 /// Una pantalla que se desplaza, con el ancho cómodo para leer.
 class Pagina extends StatelessWidget {
-  const Pagina({super.key, required this.hijos});
+  const Pagina({super.key, this.cabeza = const [], required this.hijos});
 
+  /// Lo que va arriba, sobre el escenario. Su letra es [Colores.sobreAcento].
+  final List<Widget> cabeza;
   final List<Widget> hijos;
 
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: hijos,
-            ),
+  Widget _columna(List<Widget> hijos, EdgeInsets relleno) => SafeArea(
+    top: false,
+    bottom: false,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: relleno,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: hijos,
           ),
         ),
       ),
     ),
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final margen = MediaQuery.paddingOf(context);
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (cabeza.isNotEmpty)
+            Escenario(
+              builder: (_, _) => _columna(
+                cabeza,
+                EdgeInsets.fromLTRB(20, 16 + margen.top, 20, 44),
+              ),
+            ),
+          _columna(
+            hijos,
+            EdgeInsets.fromLTRB(
+              20,
+              cabeza.isEmpty ? 16 + margen.top : 12,
+              20,
+              32 + margen.bottom,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class Subtitulo extends StatelessWidget {
@@ -103,7 +140,10 @@ class Tarjeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Colores.de(context).tarjeta,
-    borderRadius: BorderRadius.circular(18),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: Colores.de(context).borde),
+    ),
     clipBehavior: Clip.antiAlias,
     child: Padding(padding: relleno, child: child),
   );
@@ -111,21 +151,36 @@ class Tarjeta extends StatelessWidget {
 
 /// Avance de 0 a [total], con su lectura en texto al lado.
 class Barra extends StatelessWidget {
-  const Barra({super.key, required this.valor, required this.total});
+  const Barra({
+    super.key,
+    required this.valor,
+    required this.total,
+    this.color,
+  });
 
   final int valor;
   final int total;
 
+  /// El acento, si no se dice otro.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
-    final c = Colores.de(context);
+    final color = this.color ?? Colores.de(context).acento;
     return ExcludeSemantics(
-      child: LinearProgressIndicator(
-        value: total == 0 ? 0 : valor / total,
-        minHeight: 10,
-        borderRadius: BorderRadius.circular(5),
-        color: c.tinta,
-        backgroundColor: c.tinta.withValues(alpha: 0.18),
+      child: TweenAnimationBuilder(
+        tween: Tween(end: total == 0 ? 0.0 : valor / total),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 500),
+        curve: Curves.easeOutCubic,
+        builder: (_, avance, _) => LinearProgressIndicator(
+          value: avance,
+          minHeight: 10,
+          borderRadius: BorderRadius.circular(5),
+          color: color,
+          backgroundColor: color.withValues(alpha: 0.24),
+        ),
       ),
     );
   }

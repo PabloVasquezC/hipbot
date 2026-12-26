@@ -54,9 +54,11 @@ class _ColorearState extends State<Colorear> {
     final c = Colores.de(context);
     final cuerpo = TextStyle(fontSize: 16, height: 1.45, color: c.tinta);
     return Scaffold(
+      // Las ondas de la cabeza siguen por detrás de la barra.
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: c.fondo,
-        foregroundColor: c.tinta,
+        backgroundColor: fondoDeBarra(c),
+        foregroundColor: c.sobreAcento,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -65,12 +67,13 @@ class _ColorearState extends State<Colorear> {
         ),
       ),
       body: Pagina(
-        hijos: [
+        cabeza: [
           Semantics(
             header: true,
-            child: Text('Colorea tus rimas', style: titular(c.tinta, 28)),
+            child: Text('Colorea tus rimas', style: titular(c.sobreAcento, 30)),
           ),
-          const SizedBox(height: 12),
+        ],
+        hijos: [
           Text(
             'Escribe o pega una letra. Cada color es un sonido, y lo que queda '
             'en blanco no rima con nada cercano.',
