@@ -92,8 +92,8 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   Vercel, con un modelo de voz abierto y sin servicios pagos. `lib/voz/rapeo.dart` se lo
   pide y lo ajusta al tempo de la pista. Sin conexión habla la voz del teléfono.
 - `lib/voz/rivales.dart` lista a los rivales: qué voz usa cada uno y con qué tono. Su
-  avatar se dibuja con código en `lib/widgets/dibujo_rapero.dart`: un rival nuevo es una
-  clase más ahí.
+  figura es un modelo 3D propio: `herramientas/crear_raperos.py` lo fotografía con
+  Blender y `herramientas/luces_raperos.py` deja las imágenes en `assets/escena`.
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
   reloj: un compás por línea. En libre lo cierra una pausa larga, y los compases dicen
   cuántos versos fueron. La cuenta («3, 2, 1, ¡tiempo!») suena solo al principio:
@@ -135,4 +135,4 @@ bajo CC BY-SA 4.0. Deriva de:
 - `herramientas/esdrujulas.txt`, una lista propia de esdrújulas
 - [FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC BY-SA 4.0
 
-Las fuentes Bowlby One y Rubik usan la licencia SIL Open Font License 1.1.
+Las fuentes Barlow y Barlow Condensed usan la licencia SIL Open Font License 1.1.

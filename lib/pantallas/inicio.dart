@@ -127,34 +127,42 @@ class _InicioState extends State<Inicio> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        height: 68,
-        selectedIndex: _modulo,
-        onDestinationSelected: _ir,
-        backgroundColor: c.tarjeta,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: c.acento,
-        labelTextStyle: WidgetStatePropertyAll(
-          TextStyle(
-            fontFamily: 'Rubik',
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: c.tinta,
-          ),
+      bottomNavigationBar: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: c.borde)),
         ),
-        destinations: [
-          for (final (icono, nombre) in const [
-            (Icons.mic, 'Batalla'),
-            (Icons.emoji_events, 'Etapas'),
-            (Icons.menu_book, 'Aprende'),
-            (Icons.person, 'Mi perfil'),
-          ])
-            NavigationDestination(
-              icon: Icon(icono, color: c.tinta),
-              selectedIcon: Icon(icono, color: c.sobreAcento),
-              label: nombre,
+        child: NavigationBar(
+          height: 68,
+          selectedIndex: _modulo,
+          onDestinationSelected: _ir,
+          backgroundColor: c.fondo,
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: Colors.transparent,
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (estados) => TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: estados.contains(WidgetState.selected)
+                  ? c.tinta
+                  : c.apagada,
             ),
-        ],
+          ),
+          destinations: [
+            for (final (icono, nombre) in const [
+              (Icons.mic_none, 'Batalla'),
+              (Icons.emoji_events_outlined, 'Etapas'),
+              (Icons.menu_book_outlined, 'Aprende'),
+              (Icons.person_outline, 'Mi perfil'),
+            ])
+              NavigationDestination(
+                icon: Icon(icono, color: c.apagada),
+                selectedIcon: Icon(icono, color: c.tinta),
+                label: nombre,
+              ),
+          ],
+        ),
       ),
     );
   }

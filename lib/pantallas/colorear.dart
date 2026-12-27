@@ -5,6 +5,7 @@ import '../cerebro/fonetica.dart';
 import '../cerebro/pares.dart';
 import '../cerebro/rimario.dart';
 import '../tema.dart';
+import '../widgets/escenario.dart';
 import '../widgets/pagina.dart';
 import '../widgets/verso.dart';
 
@@ -58,7 +59,7 @@ class _ColorearState extends State<Colorear> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: fondoDeBarra(c),
-        foregroundColor: c.sobreAcento,
+        foregroundColor: c.tinta,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -67,10 +68,12 @@ class _ColorearState extends State<Colorear> {
         ),
       ),
       body: Pagina(
+        figura: const Objeto('aprende'),
         cabeza: [
+          const SizedBox(height: 64),
           Semantics(
             header: true,
-            child: Text('Colorea tus rimas', style: titular(c.sobreAcento, 30)),
+            child: Text('Colorea tus rimas', style: titular(c.tinta, 44)),
           ),
         ],
         hijos: [
@@ -162,7 +165,7 @@ class _ColorearState extends State<Colorear> {
                   estilo: TextStyle(
                     fontSize: 18,
                     height: 1.35,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: c.tinta,
                   ),
                   tramos: r.tramos[i],

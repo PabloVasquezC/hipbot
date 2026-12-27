@@ -3,10 +3,9 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../voz/rivales.dart';
-import 'dibujo_rapero.dart';
 
-/// El rival en el escenario: cabecea con la pista y, cuando le toca, se lleva
-/// el micrófono a la boca y rapea.
+/// El rival en la tarima: cabecea con la pista y, cuando le toca, se acerca al
+/// micrófono y rapea.
 class Rapero extends StatefulWidget {
   const Rapero({
     super.key,
@@ -31,16 +30,20 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 2800),
   );
 
-  /// El brazo que sube el micrófono.
-  late final _brazo = AnimationController(
+  /// Cuánto se ha acercado al micrófono.
+  late final _cerca = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: const Duration(milliseconds: 260),
     value: widget.hablando ? 1 : 0,
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Así al cambiar de rival no queda la tarima vacía.
+    for (final r in Rival.values) {
+      precacheImage(AssetImage(_imagen(r)), context);
+    }
     _ajustar();
   }
 
@@ -61,119 +64,100 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
     }
     final destino = widget.hablando ? 1.0 : 0.0;
     if (quieto) {
-      _brazo.value = destino;
+      _cerca.value = destino;
     } else {
-      _brazo.animateTo(destino, curve: Curves.easeOutCubic);
+      _cerca.animateTo(destino, curve: Curves.easeOutCubic);
     }
   }
 
   @override
   void dispose() {
     _ritmo.dispose();
-    _brazo.dispose();
+    _cerca.dispose();
     super.dispose();
+  }
+
+  static String _imagen(Rival r) => 'assets/escena/${r.name}.webp';
+
+  /// Baja en cada golpe, y al rapear se mece de un lado a otro.
+  Matrix4 _pose() {
+    final t = _ritmo.value * 2 * pi;
+    final golpe = 1 - Curves.easeOutCubic.transform(widget.pulso.value);
+    final habla = _cerca.value;
+    return Matrix4.identity()
+      ..translateByDouble(
+        habla * 3 * sin(t),
+        5 * golpe + habla * 3 * sin(t * 3).abs(),
+        0,
+        1,
+      )
+      ..rotateZ(habla * 0.014 * sin(t))
+      ..scaleByDouble(1 + 0.05 * habla, 1 + 0.05 * habla, 1, 1);
   }
 
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
     label: '${widget.rival.nombre}, ${widget.rival.aspecto}',
-    child: CustomPaint(
-      size: Size.infinite,
-      painter: _EnEscena(
-        widget.rival,
-        widget.hablando,
-        ritmo: _ritmo,
-        brazo: _brazo,
-        pulso: widget.pulso,
-      ),
+    child: LayoutBuilder(
+      builder: (_, caja) {
+        // Con poco alto se le ve solo la cara, en vez de achicarlo entero.
+        final alto = max(caja.maxHeight, 240.0);
+        return OverflowBox(
+          alignment: Alignment.topCenter,
+          maxHeight: alto,
+          maxWidth: double.infinity,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_ritmo, _cerca, widget.pulso]),
+            builder: (_, figura) => Transform(
+              alignment: Alignment.bottomCenter,
+              transform: _pose(),
+              child: figura,
+            ),
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 300),
+              child: Image.asset(
+                _imagen(widget.rival),
+                key: ValueKey(widget.rival),
+                height: alto,
+                excludeFromSemantics: true,
+              ),
+            ),
+          ),
+        );
+      },
     ),
   );
 }
 
-class _EnEscena extends CustomPainter {
-  _EnEscena(
-    this.rival,
-    this.hablando, {
-    required this.ritmo,
-    required this.brazo,
-    required this.pulso,
-  }) : super(repaint: Listenable.merge([ritmo, brazo, pulso]));
-
-  final Rival rival;
-  final bool hablando;
-  final Animation<double> ritmo;
-  final Animation<double> brazo;
-  final Animation<double> pulso;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Con poco alto se acerca a la cara en vez de achicar todo el cuerpo.
-    final visible = 205 + 85 * ((size.height - 76) / 130).clamp(0.0, 1.0);
-    final escala = size.height / visible;
-    canvas
-      ..translate(size.width / 2 - 150 * escala, 0)
-      ..scale(escala);
-    final t = ritmo.value;
-    dibujarRapero(
-      canvas,
-      rival,
-      Pose(
-        // Baja la cabeza en cada golpe, y también al rapear sin pista.
-        cabeceo: max(
-          1 - Curves.easeOutCubic.transform(pulso.value),
-          hablando ? 0.6 * sin(t * 6 * pi).abs() : 0,
-        ),
-        brazo: brazo.value,
-        boca: hablando ? 0.25 + 0.75 * sin(t * 16 * pi).abs() : 0,
-        parpadea: t > 0.62 && t < 0.67,
-      ),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_EnEscena otro) =>
-      otro.rival != rival || otro.hablando != hablando;
-}
-
-/// La cara del rival en un círculo de su color.
+/// La cara del rival, para elegirlo.
 class Retrato extends StatelessWidget {
-  const Retrato(this.rival, {super.key, required this.borde, this.lado = 48});
+  const Retrato(this.rival, {super.key, required this.elegido});
 
   final Rival rival;
-  final Color borde;
-  final double lado;
+  final bool elegido;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: lado,
-    height: lado,
-    foregroundDecoration: BoxDecoration(
-      shape: BoxShape.circle,
-      border: Border.all(color: borde, width: 2),
-    ),
-    child: ClipOval(
-      child: ColoredBox(
-        color: Color(rival.escenario),
-        child: CustomPaint(painter: _Cara(rival)),
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 1,
+    child: Container(
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: elegido
+            ? Border.all(color: Color(rival.escenario), width: 2)
+            : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
+      child: Opacity(
+        opacity: elegido ? 1 : 0.7,
+        child: Image.asset(
+          'assets/escena/cara_${rival.name}.webp',
+          excludeFromSemantics: true,
+        ),
       ),
     ),
   );
-}
-
-class _Cara extends CustomPainter {
-  const _Cara(this.rival);
-
-  final Rival rival;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas
-      ..scale(size.width / 176)
-      ..translate(-62, -20);
-    dibujarRapero(canvas, rival, const Pose());
-  }
-
-  @override
-  bool shouldRepaint(_Cara otro) => otro.rival != rival;
 }

@@ -9,6 +9,7 @@ import '../cerebro/taller.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../widgets/estrofa.dart';
+import '../widgets/escenario.dart';
 import '../widgets/pagina.dart';
 import '../widgets/verso.dart';
 
@@ -52,7 +53,7 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: fondoDeBarra(c),
-        foregroundColor: c.sobreAcento,
+        foregroundColor: c.tinta,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -61,10 +62,12 @@ class _PantallaLeccionState extends State<PantallaLeccion> {
         ),
       ),
       body: Pagina(
+        figura: const Objeto('aprende'),
         cabeza: [
+          const SizedBox(height: 64),
           Semantics(
             header: true,
-            child: Text(l.titulo, style: titular(c.sobreAcento, 30)),
+            child: Text(l.titulo, style: titular(c.tinta, 44)),
           ),
         ],
         hijos: [
@@ -396,13 +399,13 @@ class _PreguntaVistaState extends State<_PreguntaVista> {
                       vertical: 12,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                   child: Text(
                     opcion,
                     style: const TextStyle(
-                      fontFamily: 'Rubik',
+                      fontFamily: 'Barlow',
                       fontSize: 16,
                       height: 1.3,
                     ),

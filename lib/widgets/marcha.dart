@@ -58,8 +58,9 @@ class Marcha extends StatelessWidget {
                 palabra,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Bowlby One',
-                  fontSize: 44,
+                  fontFamily: 'Barlow Condensed',
+                  fontWeight: FontWeight.w600,
+                  fontSize: 64,
                   height: 1.1,
                   color: c.rima,
                 ),
@@ -90,8 +91,9 @@ class Marcha extends StatelessWidget {
                   Text(
                     quedan == 0 ? '¡Tiempo!' : '$quedan s',
                     style: TextStyle(
-                      fontFamily: 'Bowlby One',
-                      fontSize: 22,
+                      fontFamily: 'Barlow Condensed',
+                      fontWeight: FontWeight.w600,
+                      fontSize: 26,
                       height: 1.2,
                       color: color,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -107,10 +109,10 @@ class Marcha extends StatelessWidget {
                     Expanded(
                       child: LinearProgressIndicator(
                         value: (van - i).clamp(0, 1),
-                        minHeight: 8,
+                        minHeight: 4,
                         color: color,
                         backgroundColor: c.borde,
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                 ],

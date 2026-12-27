@@ -5,6 +5,7 @@ import '../cerebro/fonetica.dart';
 import '../etapas/etapas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../widgets/escenario.dart';
 import '../widgets/pagina.dart';
 
 enum _Filtro {
@@ -99,19 +100,19 @@ class _MiPerfilState extends State<MiPerfil> {
       final c = Colores.de(context);
       final nombre = _perfil.nombre;
       return Pagina(
+        figura: const Objeto('perfil'),
         cabeza: [
-          Text('Mi perfil', style: titular(c.sobreAcento, 20)),
-          const SizedBox(height: 12),
+          Text('Mi perfil', style: TextStyle(fontSize: 16, color: c.tinta)),
+          const SizedBox(height: 48),
           Text(
             nombre.isEmpty ? 'Sin nombre todavía' : nombre,
-            style: titular(c.sobreAcento, 34),
+            style: titular(c.tinta, 48),
           ),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: _cambiarNombre,
               style: botonTexto(c).copyWith(
-                foregroundColor: WidgetStatePropertyAll(c.sobreAcento),
                 padding: const WidgetStatePropertyAll(EdgeInsets.zero),
               ),
               child: Text(
@@ -240,9 +241,9 @@ class _MiPerfilState extends State<MiPerfil> {
               showCheckmark: false,
               backgroundColor: c.fondo,
               selectedColor: c.acento,
-              side: BorderSide(color: c.tinta),
+              side: BorderSide(color: c.borde),
               labelStyle: TextStyle(
-                fontFamily: 'Rubik',
+                fontFamily: 'Barlow',
                 fontSize: 15,
                 color: _filtro == f ? c.sobreAcento : c.tinta,
               ),
@@ -271,7 +272,7 @@ class _MiPerfilState extends State<MiPerfil> {
                     children: [
                       Text(
                         r.delBot ? 'Hipbot' : 'Yo',
-                        style: TextStyle(fontSize: 14, color: c.tinta),
+                        style: TextStyle(fontSize: 14, color: c.apagada),
                       ),
                       const SizedBox(height: 2),
                       Text(

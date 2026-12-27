@@ -19,6 +19,7 @@ import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/guardar.dart';
 import '../widgets/marcha.dart';
+import '../widgets/pagina.dart';
 import '../widgets/puntos.dart';
 import '../widgets/rapero.dart';
 import '../widgets/selector_pistas.dart';
@@ -776,12 +777,12 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           children: [
             Escenario(
               golpe: _golpe,
-              builder: (_, pulso) => SafeArea(
+              figura: (pulso) =>
+                  Rapero(rival: _rival, hablando: _hablando, pulso: pulso),
+              child: SafeArea(
                 bottom: false,
                 child: _centrado(
-                  Column(
-                    children: [_cabecera(c), _rapero(caja.maxHeight, pulso)],
-                  ),
+                  Column(children: [_cabecera(c), _cartel(c, caja.maxHeight)]),
                 ),
               ),
             ),
@@ -849,18 +850,38 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     ),
   );
 
-  /// El rival, que cabecea con la pista. Con el teclado abierto se le ve solo
-  /// la cara y deja leer.
-  Widget _rapero(double alto, Animation<double> pulso) => AnimatedContainer(
-    duration: const Duration(milliseconds: 200),
-    height:
+  /// El nombre del rival a sus pies. Con el teclado abierto, o con muchos
+  /// versos, se le ve solo la cara y deja leer.
+  Widget _cartel(Colores c, double alto) {
+    final angosto =
         alto < 480 ||
-            _pista.youtube != null ||
-            _turnos.any((t) => t.lineas.length > 1)
-        ? 96
-        : min(270, alto * 0.32),
-    child: Rapero(rival: _rival, hablando: _hablando, pulso: pulso),
-  );
+        _pista.youtube != null ||
+        _turnos.any((t) => t.lineas.length > 1);
+    final altura = angosto ? 96.0 : min(300.0, alto * 0.38);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      height: altura,
+      alignment: Alignment.bottomLeft,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      child: angosto
+          ? null
+          : ExcludeSemantics(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_rival.nombre, style: titular(c.tinta, altura / 5)),
+                    Text(
+                      _rival.estilo,
+                      style: TextStyle(fontSize: 16, color: c.tinta),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
 
   Widget _cabecera(Colores c) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
@@ -870,19 +891,11 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Hipbot',
-                style: TextStyle(
-                  fontFamily: 'Bowlby One',
-                  fontSize: 28,
-                  height: 1.1,
-                  color: c.sobreAcento,
-                ),
-              ),
+              Text('Hipbot', style: titular(c.tinta, 23)),
               if (_turnos.isNotEmpty)
                 Text(
                   _marcador(),
-                  style: TextStyle(fontSize: 16, color: c.sobreAcento),
+                  style: TextStyle(fontSize: 14, color: c.tinta),
                 ),
             ],
           ),
@@ -891,15 +904,16 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           TextButton(
             onPressed: _nuevaBatalla,
             style: TextButton.styleFrom(
-              foregroundColor: c.sobreAcento,
+              foregroundColor: c.tinta,
               minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
             ),
             child: const Text('Nueva batalla'),
           ),
         IconButton(
           onPressed: _alternarPista,
           isSelected: _pistaSuena,
-          color: c.sobreAcento,
+          color: c.tinta,
           tooltip: _pistaSuena ? 'Apagar la pista' : 'Poner la pista',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: Icon(_pistaSuena ? Icons.music_note : Icons.music_off),
@@ -929,49 +943,45 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
 
   Widget _titulo(Colores c, String texto) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: Text(texto, style: TextStyle(fontSize: 16, color: c.tinta)),
+    child: Text(texto, style: TextStyle(fontSize: 15, color: c.apagada)),
   );
 
-  /// El rival elegido va pintado de su color.
-  Color _tintaDe(Colores c, Rival r) =>
-      r == _rival ? Colores.tintaSobre(Color(r.escenario)) : c.tinta;
-
-  Widget _rivales(Colores c) => RadioGroup<Rival>(
-    groupValue: _rival,
-    onChanged: (r) => _elegirRival(r!),
-    child: Material(
-      color: c.tarjeta,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: c.borde),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (final r in Rival.values)
-            RadioListTile<Rival>(
-              value: r,
-              selected: r == _rival,
-              selectedTileColor: Color(r.escenario),
-              activeColor: _tintaDe(c, r),
-              contentPadding: const EdgeInsets.only(left: 8, right: 16),
-              title: Text(
-                r.nombre,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: _tintaDe(c, r),
-                ),
+  Widget _rivales(Colores c) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      for (final r in Rival.values)
+        Expanded(
+          child: Semantics(
+            button: true,
+            inMutuallyExclusiveGroup: true,
+            checked: r == _rival,
+            label: '${r.nombre}. ${r.estilo}',
+            excludeSemantics: true,
+            onTap: () => _elegirRival(r),
+            child: InkWell(
+              onTap: () => _elegirRival(r),
+              borderRadius: BorderRadius.circular(6),
+              child: Column(
+                spacing: 6,
+                children: [
+                  Retrato(r, elegido: r == _rival),
+                  Text(
+                    r.nombre,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.2,
+                      fontWeight: FontWeight.w500,
+                      color: r == _rival ? c.tinta : c.apagada,
+                    ),
+                  ),
+                ],
               ),
-              subtitle: Text(
-                r.estilo,
-                style: TextStyle(fontSize: 15, color: _tintaDe(c, r)),
-              ),
-              secondary: Retrato(r, borde: _tintaDe(c, r)),
             ),
-        ],
-      ),
-    ),
+          ),
+        ),
+    ],
   );
 
   /// Botones para elegir una de pocas opciones.
@@ -1002,10 +1012,13 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
             foregroundColor: c.tinta,
             selectedForegroundColor: c.sobreAcento,
             selectedBackgroundColor: c.acento,
-            side: BorderSide(color: c.borde, width: 2),
+            side: BorderSide(color: c.borde),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(4),
+            ),
             minimumSize: const Size(72, 48),
             textStyle: const TextStyle(
-              fontFamily: 'Rubik',
+              fontFamily: 'Barlow',
               fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
@@ -1022,15 +1035,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       children: [
         ListenableBuilder(
           listenable: widget.perfil,
-          builder: (_, _) => Text(
-            _invitacion(),
-            style: TextStyle(
-              fontFamily: 'Bowlby One',
-              fontSize: 26,
-              height: 1.15,
-              color: c.tinta,
-            ),
-          ),
+          builder: (_, _) => Text(_invitacion(), style: titular(c.tinta, 28)),
         ),
         const SizedBox(height: 16),
         _titulo(c, 'Contra quién'),
@@ -1087,7 +1092,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           FilledButton.icon(
             onPressed: _rapear,
             style: _relleno(c),
-            icon: const Icon(Icons.mic),
+            icon: const Icon(Icons.mic_none),
             label: const Text('Batallar con la voz'),
           ),
           const SizedBox(height: 8),
@@ -1115,10 +1120,10 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                 onPressed: () => _enviar(ejemplo),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: c.tinta,
-                  side: BorderSide(color: c.tinta, width: 2),
+                  side: BorderSide(color: c.tinta.withValues(alpha: 0.35)),
                   minimumSize: const Size(48, 48),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
                 child: Text(ejemplo, style: const TextStyle(fontSize: 16)),
@@ -1138,6 +1143,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       final turno = _turnos[_turnos.length - 1 - i];
       final vista = _TurnoVista(
         turno,
+        rival: _rival.nombre,
         perfil: widget.perfil,
         tildar: widget.cerebro.tildar,
         onOtraRima: i == 0 ? _otraRima : null,
@@ -1158,9 +1164,9 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     backgroundColor: c.acento,
     foregroundColor: c.sobreAcento,
     minimumSize: const Size(80, 56),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
     textStyle: const TextStyle(
-      fontFamily: 'Rubik',
+      fontFamily: 'Barlow',
       fontSize: 16,
       fontWeight: FontWeight.w600,
     ),
@@ -1188,7 +1194,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             decoration: BoxDecoration(
               color: c.tarjeta,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Row(
               children: [
@@ -1226,10 +1232,10 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                   onPressed: _silencio,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: c.tinta,
-                    side: BorderSide(color: c.tinta, width: 2),
+                    side: BorderSide(color: c.tinta.withValues(alpha: 0.35)),
                     minimumSize: const Size(80, 56),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                   child: const Text('Terminar', style: TextStyle(fontSize: 16)),
@@ -1324,21 +1330,19 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
               hintText: _formato == Formato.libre
                   ? 'Tira tu verso'
                   : 'Tira tus versos',
-              hintStyle: TextStyle(color: c.tinta.withValues(alpha: 0.65)),
+              hintStyle: TextStyle(color: c.apagada),
               counterText: '',
-              filled: true,
-              fillColor: c.tarjeta,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
+                horizontal: 16,
                 vertical: 16,
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+                borderSide: BorderSide(color: c.tinta.withValues(alpha: 0.35)),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: c.tinta, width: 2),
+                borderRadius: BorderRadius.circular(6),
+                borderSide: BorderSide(color: c.tinta, width: 1.5),
               ),
             ),
           ),
@@ -1349,7 +1353,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
             color: c.tinta,
             tooltip: 'Batallar con la voz',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 56),
-            icon: const Icon(Icons.mic, size: 28),
+            icon: const Icon(Icons.mic_none, size: 26),
           )
         else
           const SizedBox(width: 8),
@@ -1366,6 +1370,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
 class _TurnoVista extends StatelessWidget {
   const _TurnoVista(
     this.turno, {
+    required this.rival,
     required this.perfil,
     required this.tildar,
     this.onOtraRima,
@@ -1373,6 +1378,7 @@ class _TurnoVista extends StatelessWidget {
   });
 
   final Turno turno;
+  final String rival;
   final Perfil perfil;
   final Tildar tildar;
 
@@ -1392,135 +1398,86 @@ class _TurnoVista extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (r != null && !r.crisis)
-                Guardar(turno.lineas, perfil, delBot: false)
-              else
-                const SizedBox(width: 48),
-              Flexible(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.verso,
-                    borderRadius: _globo(deUsuario: true),
-                  ),
-                  child: _Estrofa([
-                    for (final (i, linea) in turno.lineas.indexed)
-                      Verso(
-                        linea,
-                        estilo: TextStyle(
-                          fontSize: 17,
-                          height: 1.3,
-                          color: c.versoTexto,
-                        ),
-                        tramos: colores(i),
-                      ),
-                  ]),
-                ),
+        _Quien(
+          'Tú',
+          acciones: [
+            if (puntajes case (final mios, _)) ...[
+              Puntos(
+                mios,
+                lineas: turno.lineas,
+                colores: [
+                  for (var i = 0; i < turno.lineas.length; i++) colores(i),
+                ],
               ),
+              Guardar(turno.lineas, perfil, delBot: false),
             ],
-          ),
+          ],
         ),
-        if (puntajes case (final mios, _))
-          Align(
-            alignment: Alignment.centerRight,
-            child: Puntos(
-              mios,
-              lineas: turno.lineas,
-              colores: [
-                for (var i = 0; i < turno.lineas.length; i++) colores(i),
-              ],
+        _Estrofa([
+          for (final (i, linea) in turno.lineas.indexed)
+            Verso(
+              linea,
+              estilo: TextStyle(
+                fontFamily: 'Barlow Condensed',
+                fontSize: turno.lineas.length > 2 ? 21 : 25,
+                height: 1.2,
+                fontWeight: FontWeight.w500,
+                color: c.tinta,
+              ),
+              tramos: colores(i),
             ),
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.tarjeta,
-                    borderRadius: _globo(deUsuario: false),
-                    border: Border.all(color: c.acento, width: 2),
-                  ),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (r == null)
-                          Text(
-                            'Buscando la rima…',
-                            style: TextStyle(fontSize: 16, color: c.tinta),
-                          )
-                        else if (r.crisis)
-                          Text(
-                            r.versos.first.texto,
-                            style: TextStyle(
-                              fontSize: 16,
-                              height: 1.45,
-                              color: c.tinta,
-                            ),
-                          )
-                        else
-                          Entra(
-                            key: ObjectKey(r),
-                            child: _Estrofa([
-                              for (final (i, verso) in r.versos.indexed)
-                                Verso(
-                                  verso.texto,
-                                  estilo: TextStyle(
-                                    fontFamily: 'Bowlby One',
-                                    fontSize: r.versos.length > 2 ? 17 : 20,
-                                    height: 1.25,
-                                    color: c.tinta,
-                                  ),
-                                  tramos: colores(turno.lineas.length + i),
-                                ),
-                            ]),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+        ]),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: c.borde),
+        _Quien(
+          rival,
+          acciones: [
+            if (puntajes case (_, final suyos)) ...[
+              Puntos(
+                suyos,
+                lineas: [for (final v in r!.versos) v.texto],
+                colores: r.colores.skip(turno.lineas.length).toList(),
               ),
               if (rima)
                 Guardar(
                   [for (final v in r.versos) v.texto],
                   perfil,
                   delBot: true,
-                )
-              else
-                const SizedBox(width: 48),
+                ),
             ],
-          ),
+          ],
         ),
-        if (puntajes case (_, final suyos))
+        Semantics(
+          liveRegion: true,
+          child: switch (r) {
+            null => Text(
+              'Buscando la rima…',
+              style: TextStyle(fontSize: 16, color: c.apagada),
+            ),
+            _ when r.crisis => Text(
+              r.versos.first.texto,
+              style: TextStyle(fontSize: 16, height: 1.45, color: c.tinta),
+            ),
+            _ => Entra(
+              key: ObjectKey(r),
+              child: _Estrofa([
+                for (final (i, verso) in r.versos.indexed)
+                  Verso(
+                    verso.texto,
+                    estilo: titular(c.tinta, r.versos.length > 2 ? 24 : 31),
+                    tramos: colores(turno.lineas.length + i),
+                  ),
+              ]),
+            ),
+          },
+        ),
+        if (puntajes != null)
           Padding(
-            padding: const EdgeInsets.only(left: 4),
+            padding: const EdgeInsets.only(top: 4),
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
+              spacing: 16,
               children: [
-                Puntos(
-                  suyos,
-                  lineas: [for (final v in r!.versos) v.texto],
-                  colores: r.colores.skip(turno.lineas.length).toList(),
-                ),
                 for (final (accion, nombre) in [
                   (onOtraRima, 'Otra rima'),
                   (onEscuchar, 'Escuchar'),
@@ -1528,15 +1485,8 @@ class _TurnoVista extends StatelessWidget {
                   if (accion != null)
                     TextButton(
                       onPressed: accion,
-                      style: TextButton.styleFrom(
-                        foregroundColor: c.tinta,
-                        minimumSize: const Size(48, 48),
-                        textStyle: const TextStyle(
-                          fontFamily: 'Rubik',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.underline,
-                        ),
+                      style: botonTexto(c).copyWith(
+                        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
                       ),
                       child: Text(nombre),
                     ),
@@ -1548,13 +1498,29 @@ class _TurnoVista extends StatelessWidget {
   }
 }
 
-/// Un globo con la esquina en punta hacia quien habla.
-BorderRadius _globo({required bool deUsuario}) => BorderRadius.only(
-  topLeft: const Radius.circular(18),
-  topRight: const Radius.circular(18),
-  bottomLeft: Radius.circular(deUsuario ? 18 : 3),
-  bottomRight: Radius.circular(deUsuario ? 3 : 18),
-);
+/// De quién son los versos que siguen, y lo que se puede hacer con ellos.
+class _Quien extends StatelessWidget {
+  const _Quien(this.nombre, {required this.acciones});
+
+  final String nombre;
+  final List<Widget> acciones;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            nombre,
+            style: TextStyle(fontSize: 14, color: Colores.de(context).apagada),
+          ),
+        ),
+        ...acciones,
+      ],
+    ),
+  );
+}
 
 /// Los versos de un turno, uno debajo del otro. El espacio entre ellos los
 /// distingue de un verso largo que ocupa dos renglones.

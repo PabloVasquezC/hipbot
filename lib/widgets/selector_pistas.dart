@@ -187,10 +187,10 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
       showCheckmark: false,
       backgroundColor: c.fondo,
       selectedColor: c.acento,
-      side: BorderSide(color: c.borde, width: 2),
+      side: BorderSide(color: elegida ? c.acento : c.borde),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
       labelStyle: TextStyle(
-        fontFamily: 'Rubik',
+        fontFamily: 'Barlow',
         fontSize: 16,
         fontWeight: FontWeight.w600,
         color: elegida ? c.sobreAcento : c.tinta,

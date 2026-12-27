@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'cerebro/pares.dart';
 
-/// Colores de la app: un escenario oscuro y un [acento] que lo ilumina. El
+/// Colores de la app: una tarima a oscuras y un [acento] que la ilumina. El
 /// acento es el del rival en la batalla y uno propio en cada módulo.
 class Colores extends ThemeExtension<Colores> {
   const Colores({required this.acento});
@@ -12,24 +12,22 @@ class Colores extends ThemeExtension<Colores> {
   /// Letra legible sobre el [acento].
   Color get sobreAcento => tintaSobre(acento);
 
-  Color get fondo => const Color(0xFF0E0D12);
-  Color get tinta => const Color(0xFFFFFFFF);
+  Color get fondo => const Color(0xFF0C0B0C);
+  Color get tinta => const Color(0xFFF5F2EE);
 
-  /// Respuesta del bot y campo de texto.
-  Color get tarjeta => const Color(0xFF1C1B24);
-  Color get borde => const Color(0xFF3A3846);
+  /// Rótulos y datos de menos peso.
+  Color get apagada => const Color(0xFFB5AEA8);
+
+  Color get tarjeta => const Color(0xFF171517);
+  Color get borde => const Color(0xFF3B3739);
 
   /// Avisos y cursor.
-  Color get rima => const Color(0xFFFFCB14);
-
-  /// Línea del usuario.
-  Color get verso => const Color(0xFF262430);
-  Color get versoTexto => const Color(0xFFFFFFFF);
+  Color get rima => const Color(0xFFF2B93B);
 
   /// El acento de cada módulo. El de la batalla es el del rival.
-  static const etapas = Color(0xFFFF7A3D);
-  static const aprende = Color(0xFF2CD3A7);
-  static const perfil = Color(0xFFFF6FA3);
+  static const etapas = Color(0xFFF0531C);
+  static const aprende = Color(0xFF1A7F73);
+  static const perfil = Color(0xFF3F68C9);
 
   /// La letra de las sílabas que riman, según su sonido. Son los mismos en toda
   /// la app y van siempre sobre fondo oscuro.
@@ -64,7 +62,7 @@ ThemeData crearTema(Color acento) {
   final c = Colores(acento: acento);
   return ThemeData(
     brightness: Brightness.dark,
-    fontFamily: 'Rubik',
+    fontFamily: 'Barlow',
     scaffoldBackgroundColor: c.fondo,
     colorScheme: ColorScheme.fromSeed(
       seedColor: acento,
