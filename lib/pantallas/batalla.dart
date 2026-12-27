@@ -8,6 +8,7 @@ import '../cerebro/cerebro.dart';
 import '../cerebro/estrofa.dart';
 import '../cerebro/fonetica.dart';
 import '../cerebro/pares.dart';
+import '../cerebro/puntaje.dart';
 import '../cerebro/temas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
@@ -17,15 +18,19 @@ import '../voz/voz.dart';
 import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/marcha.dart';
+import '../widgets/puntos.dart';
 import '../widgets/rapero.dart';
 import '../widgets/selector_pistas.dart';
 import '../widgets/verso.dart';
 
 /// Un turno: lo que tiró el usuario y lo que contestó el bot.
 class Turno {
-  Turno(this.lineas, this.consigna);
+  Turno(this.lineas, this.consigna, {this.previos = const []});
 
   final List<String> lineas;
+
+  /// Lo último que había dicho el rival.
+  final List<String> previos;
 
   /// De qué había que rapear.
   final Consigna consigna;
@@ -33,6 +38,27 @@ class Turno {
 
   /// Ya cuenta como pasada. Una crisis no cuenta.
   var jugado = false;
+
+  /// El puntaje del usuario y el del rival. Se calculan al mostrarlos, para no
+  /// atrasar la entrada del rival.
+  (List<Puntaje>, List<Puntaje>) puntajes(Tildar tildar) {
+    final r = respuesta!;
+    if (_puntuada != r) {
+      _puntuada = r;
+      _puntajes = (
+        puntuar(lineas, rival: previos, tildar: tildar),
+        puntuar(
+          [for (final v in r.versos) v.texto],
+          rival: lineas,
+          tildar: tildar,
+        ),
+      );
+    }
+    return _puntajes;
+  }
+
+  Contestacion? _puntuada;
+  late (List<Puntaje>, List<Puntaje>) _puntajes;
 }
 
 const _ejemplos = [
@@ -189,6 +215,12 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       _formato != Formato.libre &&
       _turnos.where((t) => t.jugado).length >= _pasadas;
 
+  /// Los versos del rival a los que contesta el próximo turno.
+  List<String> get _previos => [
+    for (final v in _turnos.lastOrNull?.respuesta?.versos ?? const [])
+      if (!v.crisis) v.texto,
+  ];
+
   bool get _pensando => _turnos.isNotEmpty && _turnos.last.respuesta == null;
 
   @override
@@ -236,7 +268,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     _foco.requestFocus();
     setState(() {
       _aviso = null;
-      _turnos.add(Turno(lineas, _consigna));
+      _turnos.add(Turno(lineas, _consigna, previos: _previos));
     });
     _contestar(_turnos.last, nuevo: true);
   }
@@ -577,7 +609,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       lineas,
       _medidas > 0 ? _medidas : lineas.length,
     );
-    final turno = Turno(lineas, _consigna);
+    final turno = Turno(lineas, _consigna, previos: _previos);
     setState(() {
       _turnos.add(turno);
       _anotar(turno, respuesta, nuevo: true);
@@ -1106,6 +1138,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       final vista = _TurnoVista(
         turno,
         perfil: widget.perfil,
+        tildar: widget.cerebro.tildar,
         onOtraRima: i == 0 ? _otraRima : null,
         onEscuchar: i == 0 && _fase == Fase.texto && turno.respuesta != null
             ? () {
@@ -1333,12 +1366,14 @@ class _TurnoVista extends StatelessWidget {
   const _TurnoVista(
     this.turno, {
     required this.perfil,
+    required this.tildar,
     this.onOtraRima,
     this.onEscuchar,
   });
 
   final Turno turno;
   final Perfil perfil;
+  final Tildar tildar;
 
   /// Solo el último turno permite pedir otra rima.
   final VoidCallback? onOtraRima;
@@ -1351,6 +1386,7 @@ class _TurnoVista extends StatelessWidget {
     final c = Colores.de(context);
     final r = turno.respuesta;
     final rima = r != null && r.versos.any((v) => v.rima != null);
+    final puntajes = r == null || r.crisis ? null : turno.puntajes(tildar);
     List<Tramo> colores(int i) => r?.colores.elementAtOrNull(i) ?? const [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1395,6 +1431,17 @@ class _TurnoVista extends StatelessWidget {
             ],
           ),
         ),
+        if (puntajes case (final mios, _))
+          Align(
+            alignment: Alignment.centerRight,
+            child: Puntos(
+              mios,
+              lineas: turno.lineas,
+              colores: [
+                for (var i = 0; i < turno.lineas.length; i++) colores(i),
+              ],
+            ),
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: Row(
@@ -1466,13 +1513,18 @@ class _TurnoVista extends StatelessWidget {
             ],
           ),
         ),
-        if (r != null && !r.crisis)
+        if (puntajes case (_, final suyos))
           Padding(
             padding: const EdgeInsets.only(left: 4),
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
+                Puntos(
+                  suyos,
+                  lineas: [for (final v in r!.versos) v.texto],
+                  colores: r.colores.skip(turno.lineas.length).toList(),
+                ),
                 for (final (accion, nombre) in [
                   (onOtraRima, 'Otra rima'),
                   (onEscuchar, 'Escuchar'),

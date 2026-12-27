@@ -68,6 +68,9 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
    `lib/cerebro/estrofa.dart` separa en versos lo que se dicta de corrido y decide a
    qué línea le rima cada respuesta: el bot copia el esquema del usuario (AABB, ABAB).
    `lib/cerebro/estructura.dart` revisa estrofas: esquema de rima y medida.
+   `lib/cerebro/puntaje.dart` da puntos a cada verso, del usuario y del rival, y guarda
+   el motivo de cada uno. Solo suma lo que se comprueba en el texto; las antítesis salen
+   de la lista de `lib/cerebro/opuestos.dart`.
 3. `lib/cerebro/recursos.dart` contiene los recursos literarios. Cada uno propone
    respuestas con un puntaje. Hoy existen `Rima` y `RimaEsdrujula`; antítesis, calambur y anagrama se
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.

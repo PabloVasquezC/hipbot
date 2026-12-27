@@ -73,6 +73,10 @@ String sinMarcas(String s) => s.replaceAllMapped(RegExp('[áéíóúüñ]'), (m)
   return _tildes[m[0]] ?? (m[0] == 'ñ' ? 'n' : 'u');
 });
 
+/// Como [sinMarcas], pero la ñ sigue siendo otra letra.
+String sinTildes(String s) =>
+    s.replaceAllMapped(RegExp('[áéíóúü]'), (m) => _tildes[m[0]] ?? 'u');
+
 /// Separa un texto en palabras: minúsculas, números en letras y sin "holaaaa".
 List<String> palabras(String texto) {
   final limpio = _componer(texto.toLowerCase())
@@ -367,8 +371,16 @@ bool seUnen(String previa, String esta) {
 /// Antes del último acento no se une: «mi alma» suena i-a-a.
 ///
 /// Con [cierra] en false, [ps] es solo el comienzo de un verso.
-List<String> vocalesDeVerso(List<String> ps, {bool cierra = true}) {
-  final salida = <String>[];
+List<String> vocalesDeVerso(List<String> ps, {bool cierra = true}) => [
+  for (final s in silabasDeVerso(ps, cierra: cierra)) s.vocal,
+];
+
+/// Lo mismo que [vocalesDeVerso], con la palabra a la que pertenece cada una.
+List<({String vocal, String palabra})> silabasDeVerso(
+  List<String> ps, {
+  bool cierra = true,
+}) {
+  final salida = <({String vocal, String palabra})>[];
   for (final (i, p) in ps.indexed) {
     final sonido = analizar(p);
     if (sonido.vocales.isEmpty) continue;
@@ -376,7 +388,7 @@ List<String> vocalesDeVerso(List<String> ps, {bool cierra = true}) {
     if (i > 0 && salida.isNotEmpty && !esFinal && seUnen(ps[i - 1], p)) {
       salida.removeLast();
     }
-    salida.addAll(sonido.vocales);
+    salida.addAll([for (final v in sonido.vocales) (vocal: v, palabra: p)]);
   }
   return salida;
 }
