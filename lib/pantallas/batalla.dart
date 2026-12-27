@@ -16,7 +16,7 @@ import '../voz/voz.dart';
 import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/marcha.dart';
-import '../widgets/robot.dart';
+import '../widgets/rapero.dart';
 import '../widgets/verso.dart';
 
 /// Un turno: lo que tiró el usuario y lo que contestó el bot.
@@ -36,7 +36,7 @@ class Turno {
 const _ejemplos = [
   'Soy el rey de la calle',
   'Mi flow no tiene final',
-  'Vengo a ganarte, robot',
+  'Vengo a ganarte otra vez',
 ];
 
 /// En qué va la batalla hablada.
@@ -498,7 +498,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                 bottom: false,
                 child: _centrado(
                   Column(
-                    children: [_cabecera(c), _robot(caja.maxHeight, pulso)],
+                    children: [_cabecera(c), _rapero(caja.maxHeight, pulso)],
                   ),
                 ),
               ),
@@ -563,23 +563,14 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     ),
   );
 
-  /// El rival, que cabecea con la pista. Con el teclado abierto se achica y
-  /// deja leer.
-  Widget _robot(double alto, Animation<double> pulso) => AnimatedContainer(
+  /// El rival, que cabecea con la pista. Con el teclado abierto se le ve solo
+  /// la cara y deja leer.
+  Widget _rapero(double alto, Animation<double> pulso) => AnimatedContainer(
     duration: const Duration(milliseconds: 200),
     height: alto < 480 || _turnos.any((t) => t.lineas.length > 1)
-        ? 76
-        : min(250, alto * 0.3),
-    padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-    child: ScaleTransition(
-      scale: pulso.drive(
-        Tween(
-          begin: 1.06,
-          end: 1.0,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)),
-      ),
-      child: Robot(hablando: _hablando, color: Color(_rival.color)),
-    ),
+        ? 96
+        : min(270, alto * 0.32),
+    child: Rapero(rival: _rival, hablando: _hablando, pulso: pulso),
   );
 
   Widget _cabecera(Colores c) => Padding(
@@ -687,15 +678,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                 r.estilo,
                 style: TextStyle(fontSize: 15, color: _tintaDe(c, r)),
               ),
-              secondary: Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: Color(r.escenario),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: _tintaDe(c, r), width: 2),
-                ),
-              ),
+              secondary: Retrato(r, borde: _tintaDe(c, r)),
             ),
         ],
       ),

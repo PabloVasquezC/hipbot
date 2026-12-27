@@ -7,10 +7,11 @@ import '../cerebro/cerebro.dart';
 import '../etapas/etapas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../voz/rivales.dart';
 import '../voz/voz.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/pagina.dart';
-import '../widgets/robot.dart';
+import '../widgets/rapero.dart';
 import '../widgets/verso.dart';
 
 enum _Fase {
@@ -257,17 +258,18 @@ class _PartidaState extends State<Partida> {
         ),
       ),
       body: Pagina(
+        aRas: _fase != _Fase.crisis,
         cabeza: switch (_fase) {
-          _Fase.presentacion => [_robot(alto: 180)],
+          _Fase.presentacion => [_hipbot(alto: 220)],
           // Con el teclado abierto se achica, para que se vea el botón.
           _Fase.jugando || _Fase.juicio => [
-            _robot(
+            _hipbot(
               hablando: _juicio == null,
-              alto: MediaQuery.viewInsetsOf(context).bottom > 0 ? 60 : 110,
+              alto: MediaQuery.viewInsetsOf(context).bottom > 0 ? 90 : 150,
             ),
           ],
-          _Fase.superada => [_robot(hablando: true, alto: 180)],
-          _Fase.perdida => [_robot()],
+          _Fase.superada => [_hipbot(hablando: true, alto: 220)],
+          _Fase.perdida => [_hipbot()],
           _Fase.crisis => const [SizedBox(height: 24)],
         },
         hijos: switch (_fase) {
@@ -302,9 +304,9 @@ class _PartidaState extends State<Partida> {
     child: const Text('Ver las etapas'),
   );
 
-  Widget _robot({bool hablando = false, double alto = 150}) => SizedBox(
+  Widget _hipbot({bool hablando = false, double alto = 190}) => SizedBox(
     height: alto,
-    child: Robot(hablando: hablando),
+    child: Rapero(rival: Rival.hipbot, hablando: hablando),
   );
 
   List<Widget> _presentacion(Colores c) {

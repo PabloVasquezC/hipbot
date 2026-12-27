@@ -60,10 +60,18 @@ InputDecoration decorarCampo(Colores c, {String? etiqueta, String? ejemplo}) =>
 
 /// Una pantalla que se desplaza, con el ancho cómodo para leer.
 class Pagina extends StatelessWidget {
-  const Pagina({super.key, this.cabeza = const [], required this.hijos});
+  const Pagina({
+    super.key,
+    this.cabeza = const [],
+    this.aRas = false,
+    required this.hijos,
+  });
 
   /// Lo que va arriba, sobre el escenario. Su letra es [Colores.sobreAcento].
   final List<Widget> cabeza;
+
+  /// La cabeza llega hasta el borde del escenario, sin aire abajo.
+  final bool aRas;
   final List<Widget> hijos;
 
   Widget _columna(List<Widget> hijos, EdgeInsets relleno) => SafeArea(
@@ -94,7 +102,7 @@ class Pagina extends StatelessWidget {
             Escenario(
               builder: (_, _) => _columna(
                 cabeza,
-                EdgeInsets.fromLTRB(20, 16 + margen.top, 20, 44),
+                EdgeInsets.fromLTRB(20, 16 + margen.top, 20, aRas ? 0 : 44),
               ),
             ),
           _columna(

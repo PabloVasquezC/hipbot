@@ -10,6 +10,7 @@ import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
 import 'package:hipbot/voz/voz.dart';
+import 'package:hipbot/widgets/rapero.dart';
 import 'package:hipbot/widgets/consigna.dart';
 import 'package:hipbot/widgets/escenario.dart';
 import 'package:hipbot/widgets/marcha.dart';
@@ -522,6 +523,19 @@ void main() {
       await t.tap(find.text('Escuchar'));
       await t.pumpAndSettle();
       expect(voz.dichos, [rimaDelBot(t)]);
+    });
+
+    testWidgets('cada rival sale a escena con su propio avatar', (t) async {
+      await abrir(t);
+      for (final r in Rival.values) {
+        await tocar(t, r.estilo);
+        await t.pumpAndSettle();
+        expect(
+          find.bySemanticsLabel('${r.nombre}, ${r.aspecto}'),
+          findsOneWidget,
+        );
+      }
+      expect(find.byType(Retrato), findsNWidgets(Rival.values.length));
     });
 
     testWidgets('se elige rival y pista, y quedan guardados', (t) async {
