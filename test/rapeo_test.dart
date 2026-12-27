@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -121,6 +122,28 @@ void main() {
         'golpe': false,
       });
       _hayPulso(onda, adelanto + Pista.boombap.momento(12) + ataque('tˈi'));
+    });
+
+    test('pide de a uno, y olvida lo que ya no hace falta', () async {
+      final pedidos = <Uri>[];
+      final listos = <Completer<void>>[];
+      final estudio = Estudio(
+        MockClient((p) async {
+          pedidos.add(p.url);
+          final listo = Completer<void>();
+          listos.add(listo);
+          await listo.future;
+          return http.Response.bytes(_respuesta(const [0.1]), 200);
+        }),
+      );
+      estudio.adelantar(['sol', 'mar'], Rival.dora);
+      await pumpEventQueue();
+      expect(pedidos, hasLength(1));
+      estudio.adelantar(['sol', 'pan'], Rival.dora);
+      listos.single.complete();
+      await pumpEventQueue();
+      expect(pedidos, hasLength(2));
+      expect(pedidos.last.queryParameters['toma'], contains('pˈan'));
     });
 
     test('un verso que falló se vuelve a pedir', () async {

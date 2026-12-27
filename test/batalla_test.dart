@@ -22,6 +22,9 @@ import 'package:material_ui/material_ui.dart';
 /// Anota lo que suena y deja que la prueba haga de usuario.
 class VozFalsa implements Voz {
   final dichos = <String>[];
+  var adelantados = <String>[];
+  double? faltan;
+  Completer<String?>? _corte;
   Pista? pista;
   Rival? rival;
   Completer<String?>? verso;
@@ -80,28 +83,43 @@ class VozFalsa implements Voz {
   @override
   Future<Pulso> contar(Rival rival, Pista pista) async {
     cuentas++;
+    return _desdeAhora();
+  }
+
+  Pulso _desdeAhora() {
     final desde = ahora();
     return () => ahora().difference(desde).inMicroseconds / 1e6;
   }
 
   @override
-  Future<void> rapear(
-    List<String> versos,
+  Future<Pulso> rapear(
+    Future<String?> Function(int i) verso,
     Rival rival,
     Pista pista, {
-    void Function()? alEmpezar,
+    double faltan = 0,
+    void Function(Pulso pulso)? alEmpezar,
   }) async {
     this.rival = rival;
-    dichos.addAll(versos);
-    alEmpezar?.call();
+    this.faltan = faltan;
+    final corte = _corte = Completer();
+    for (var i = 0; ; i++) {
+      final v = await Future.any([verso(i), corte.future]);
+      if (corte.isCompleted || v == null) break;
+      dichos.add(v);
+      if (i == 0) alEmpezar?.call(_desdeAhora());
+    }
+    return _desdeAhora();
   }
 
+  @override
+  void adelantar(List<String> versos, Rival rival) => adelantados = versos;
   @override
   Future<void> decir(String texto) async => dichos.add(texto);
   @override
   Future<String?> escuchar(
     void Function(String) alOir, {
     required bool conReloj,
+    String recien = '',
     void Function()? alAbrir,
   }) async {
     if (sinPermiso case final falla?) throw FallaDeVoz(falla);
@@ -117,6 +135,7 @@ class VozFalsa implements Voz {
   void cerrarVerso() => cortes++;
   @override
   void callar() {
+    if (_corte case final c? when !c.isCompleted) c.complete(null);
     final v = verso;
     verso = null;
     if (v != null && !v.isCompleted) v.complete(null);
@@ -391,7 +410,7 @@ void main() {
       await tocar(t, 'Batallar con la voz');
       await t.pumpAndSettle();
       expect((voz.turnos, voz.cortes), (1, 1));
-      expect(find.text('Te escucho, tira tus 8 líneas'), findsOneWidget);
+      expect(find.text('Le toca a Hipbot'), findsOneWidget);
       voz.verso!.complete('$cuarteta\n$cuarteta');
       voz.verso = null;
       await t.pumpAndSettle(const Duration(milliseconds: 600));
@@ -442,7 +461,52 @@ void main() {
       await t.pump(const Duration(milliseconds: 600));
       await t.pump();
       expect(versos(t), hasLength(8));
-      expect(voz.cuentas, 2);
+      // La cuenta va solo al principio: el segundo turno llega con la pista.
+      expect(voz.cuentas, 1);
+      expect(voz.turnos, 2);
+      await t.pumpAndSettle();
+    });
+
+    testWidgets('prepara la respuesta mientras el usuario rapea', (t) async {
+      await abrir(t);
+      await tocar(t, '4x4');
+      await t.pumpAndSettle();
+      await tocar(t, 'Batallar con la voz');
+      await t.pump();
+      const compas = Duration(microseconds: 60000000 * 4 ~/ 90);
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pump(compas);
+      expect(voz.turnos, 1);
+      // Cada palabra llega medio segundo después de dicha.
+      final lineas = cuarteta.split('\n');
+      var oido = '';
+      Future<void> rapear(String linea) async {
+        final ps = linea.split(' ');
+        for (final p in ps) {
+          await t.pump(compas ~/ ps.length);
+          oido = '$oido $p'.trim();
+          voz.alOir!(oido);
+        }
+      }
+
+      await t.pump(const Duration(milliseconds: 300));
+      await rapear(lineas[0]);
+      expect(voz.adelantados, isEmpty);
+      await rapear(lineas[1]);
+      await rapear(lineas[2]);
+      expect(voz.adelantados, hasLength(greaterThanOrEqualTo(1)));
+      await rapear(lineas[3]);
+      expect(voz.adelantados, hasLength(2));
+      // El rival ya está entrando, aunque falte la última palabra.
+      expect(voz.dichos, voz.adelantados);
+      expect(voz.faltan, inInclusiveRange(0, 4 / 3));
+      voz.verso!.complete(oido);
+      voz.verso = null;
+      await t.pump();
+      await t.pump();
+      expect(voz.dichos, hasLength(4));
+      expect(versos(t), [...lineas, ...voz.dichos]);
+      await t.tap(find.text('Terminar'));
       await t.pumpAndSettle();
     });
 
@@ -721,6 +785,11 @@ void main() {
       'soy el rey',
     );
     expect(sinCuenta('tres dos uno', 'tres dos uno'), '');
+    // Ni el final de lo que dijo el rival, que el micrófono entrega tarde.
+    expect(
+      sinCuenta('tu pie soy el rey', '', 'yo rimo a tu pie'),
+      'soy el rey',
+    );
     expect(sinCuenta('tiempos difíciles'), 'tiempos difíciles');
   });
 

@@ -92,11 +92,16 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   avatar se dibuja con código en `lib/widgets/dibujo_rapero.dart`: un rival nuevo es una
   clase más ahí.
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
-  reloj: un compás de cuenta («3, 2, 1, ¡tiempo!») y uno por línea. El micrófono abre
-  antes de la cuenta, porque encenderlo puede cortar el sonido un momento, y cierra
-  medio golpe después. En libre lo cierra una pausa larga, y
-  los compases dicen cuántos versos fueron. La batalla sigue sola hasta completar las
-  pasadas, o hasta que el usuario calla o toca «Terminar».
+  reloj: un compás por línea. En libre lo cierra una pausa larga, y los compases dicen
+  cuántos versos fueron. La cuenta («3, 2, 1, ¡tiempo!») suena solo al principio:
+  después los turnos se pasan sin perder un compás, hasta completar las pasadas o hasta
+  que el usuario calla o toca «Terminar».
+- El rival no espera a que el usuario termine: la voz demora 1,6 s por verso. Mientras
+  rapea, `partirATiempo` separa sus líneas por los compases en que llegó cada palabra, y
+  `Replica` va armando los versos y pidiendo sus voces, de a una. Cada verso espera a que
+  se conozca también la línea que sigue, para copiar el esquema de rimas.
+- El micrófono abre antes de cada turno, porque encenderlo puede cortar el sonido un
+  momento, y descarta lo que alcance a oír de la cuenta o del rival.
 - Todo sigue un solo reloj, el del audio que se oye, con lo que demoran los audífonos.
   La cuenta lleva un golpe de baquetas en cada tiempo. La voz entra un poco antes de su
   golpe si la sílaba empieza con una consonante larga (`ataque` en `rapeo.dart`).

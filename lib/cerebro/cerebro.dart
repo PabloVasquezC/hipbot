@@ -225,38 +225,17 @@ class Cerebro {
       ]);
     }
     final total = largo ?? lineas.length;
-    final destinos = esquema([for (final l in lecturas) l.palabraFinal], total);
-    final dicho = [...historial], versos = <Respuesta>[];
-    final pendientes = [...consigna.motivos];
-    for (final (i, d) in destinos.indexed) {
-      final motivo = switch (consigna.modo) {
-        Modo.concepto => consigna.motivos.single,
-        // Si en su línea no cupo un objeto, se intenta en la siguiente.
-        Modo.objetos
-            when pendientes.isNotEmpty &&
-                i * consigna.motivos.length >=
-                    (consigna.motivos.length - pendientes.length) * total =>
-          pendientes.first,
-        _ => null,
-      };
-      var verso = responder(lineas[d], dicho, motivo)!;
-      // Si una palabra no tiene rima, se sigue con la de otra línea.
-      for (final otra in lineas.reversed) {
-        if (verso.rima != null) break;
-        final intento = responder(otra, dicho, motivo)!;
-        if (intento.rima != null) verso = intento;
-      }
-      // Sin ninguna rima posible, el bot lo reconoce una sola vez y completa
-      // sus líneas rimando con esa.
-      if (verso.rima == null && versos.any((v) => v.rima == null)) {
-        verso = responder('rima', dicho, motivo)!;
-      }
-      versos.add(verso);
-      dicho.add(verso);
-      pendientes.remove(verso.motivo);
+    final replica = Replica(this, historial, consigna);
+    for (final d in esquema([
+      for (final l in lecturas) l.palabraFinal,
+    ], total)) {
+      replica._agregar(lineas, d, total);
     }
-    return Contestacion(versos, _pintar(lineas, versos));
+    return replica._cerrar(lineas);
   }
+
+  /// Si [texto] habla de hacerse daño.
+  bool hayCrisis(String texto) => leer(texto)?.crisis ?? false;
 
   /// Los colores de cada línea, las del usuario y después las del bot.
   List<List<Tramo>> _pintar(List<String> lineas, List<Respuesta> versos) =>
@@ -351,5 +330,100 @@ class Cerebro {
     return aperturas.reduce(
       (a, b) => dichas.lastIndexOf(b) < dichas.lastIndexOf(a) ? b : a,
     );
+  }
+}
+
+/// Una respuesta que se arma verso a verso, para empezarla antes de que el
+/// usuario termine.
+class Replica {
+  Replica(this._cerebro, List<Respuesta> historial, this._consigna)
+    : _dicho = [...historial],
+      _pendientes = [..._consigna.motivos];
+
+  final Cerebro _cerebro;
+  final Consigna _consigna;
+  final List<Respuesta> _dicho;
+  final List<Motivo> _pendientes;
+  final _destinos = <int>[];
+
+  /// Las líneas del usuario a las que ya se les contestó.
+  final _lineas = <int, String>{};
+
+  final versos = <Respuesta>[];
+
+  /// Las primeras líneas del usuario que no pueden cambiar, porque alguna ya
+  /// tiene respuesta.
+  int get fijas => _destinos.isEmpty ? 0 : _destinos.reduce(max) + 1;
+
+  /// Si lo que ya se contestó vale también para [lineas].
+  bool sirve(List<String> lineas) =>
+      versos.length <= lineas.length &&
+      _lineas.entries.every(
+        (l) => l.key < lineas.length && lineas[l.key] == l.value,
+      );
+
+  /// Agrega un verso con las [lineas] que se conocen hasta ahora, de una
+  /// respuesta que tendrá [largo].
+  Respuesta seguir(List<String> lineas, int largo) => _agregar(
+    lineas,
+    destinoEnVivo(
+      [for (final l in lineas) _cerebro.leer(l)!.palabraFinal],
+      _destinos,
+      largo,
+    ),
+    largo,
+  );
+
+  /// Completa los versos que faltan, con el turno del usuario ya terminado.
+  Contestacion terminar(List<String> lineas, int largo) {
+    if (_cerebro.hayCrisis(lineas.join(' ')) ||
+        lineas.any(_cerebro.hayCrisis)) {
+      return const Contestacion([
+        Respuesta(texto: mensajeCrisis, crisis: true),
+      ]);
+    }
+    // Sin nada dicho todavía, el esquema se copia entero.
+    if (versos.isEmpty) {
+      return _cerebro.contestar(lineas, _dicho, largo, _consigna);
+    }
+    while (versos.length < largo) {
+      seguir(lineas, largo);
+    }
+    return _cerrar(lineas);
+  }
+
+  Contestacion _cerrar(List<String> lineas) =>
+      Contestacion(versos, _cerebro._pintar(lineas, versos));
+
+  Respuesta _agregar(List<String> lineas, int destino, int largo) {
+    final i = versos.length;
+    final motivo = switch (_consigna.modo) {
+      Modo.concepto => _consigna.motivos.single,
+      // Si en su línea no cupo un objeto, se intenta en la siguiente.
+      Modo.objetos
+          when _pendientes.isNotEmpty &&
+              i * _consigna.motivos.length >=
+                  (_consigna.motivos.length - _pendientes.length) * largo =>
+        _pendientes.first,
+      _ => null,
+    };
+    var verso = _cerebro.responder(lineas[destino], _dicho, motivo)!;
+    // Si una palabra no tiene rima, se sigue con la de otra línea.
+    for (final otra in lineas.reversed) {
+      if (verso.rima != null) break;
+      final intento = _cerebro.responder(otra, _dicho, motivo)!;
+      if (intento.rima != null) verso = intento;
+    }
+    // Sin ninguna rima posible, el bot lo reconoce una sola vez y completa
+    // sus líneas rimando con esa.
+    if (verso.rima == null && versos.any((v) => v.rima == null)) {
+      verso = _cerebro.responder('rima', _dicho, motivo)!;
+    }
+    versos.add(verso);
+    _dicho.add(verso);
+    _destinos.add(destino);
+    _lineas[destino] = lineas[destino];
+    _pendientes.remove(verso.motivo);
+    return verso;
   }
 }

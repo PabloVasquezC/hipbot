@@ -61,6 +61,7 @@ class VozWeb implements Voz {
   var _crudo = '';
   String? _antes;
   var _conReloj = false;
+  var _recien = '';
   var _cerrando = false;
 
   static JSFunction? get _reconocedor {
@@ -440,68 +441,80 @@ class VozWeb implements Voz {
   // La voz del rival
 
   @override
-  Future<void> rapear(
-    List<String> versos,
+  void adelantar(List<String> versos, Rival rival) =>
+      _estudio.adelantar(versos, rival);
+
+  @override
+  Future<Pulso> rapear(
+    Future<String?> Function(int i) verso,
     Rival rival,
     Pista pista, {
-    void Function()? alEmpezar,
+    double faltan = 0,
+    void Function(Pulso pulso)? alEmpezar,
   }) async {
     final audio = _despertar();
     final corte = _corte ??= Completer<void>();
     // Sin pista, el rival lleva su propio compás.
-    final inicio = _suena == pista ? _inicio : audio.currentTime;
-    double comienzo(int compas) => inicio + compas * pista.compas;
+    final entrada = audio.currentTime + faltan;
+    final conPista = _suena == pista;
+    // Se lee cada vez, porque el inicio de la pista se puede corregir.
+    double inicio() => conPista ? _inicio : entrada;
+    double comienzo(int compas) => inicio() + compas * pista.compas;
+    Pulso desde(int compas) =>
+        () => audio.currentTime - _retraso - comienzo(compas);
 
-    int? compas;
-    for (final (i, verso) in versos.indexed) {
-      // Mientras suena uno se prepara el que sigue. Para que no haya cortes, el
-      // primero espera al segundo.
-      final siguiente = i + 1 < versos.length
-          ? _estudio.adelantar(versos[i + 1], rival)
-          : null;
+    // Lo que falta es aproximado: se busca el primer golpe de ese compás.
+    var libre = ((entrada - inicio()) / pista.compas - 0.35).ceil();
+    var suena = false;
+    for (var i = 0; ; i++) {
+      final texto = await Future.any([
+        verso(i),
+        corte.future.then((_) => null),
+      ]);
+      if (corte.isCompleted) return () => -1.0;
+      if (texto == null) break;
       Float32List? onda;
       try {
-        onda = await _estudio.grabar(verso, rival, pista);
+        onda = await _estudio.grabar(texto, rival, pista);
       } catch (e) {
         debugPrint('No se pudo cargar la voz: $e');
       }
-      if (i == 0) await siguiente;
-      if (corte.isCompleted) return;
+      if (corte.isCompleted) return () => -1.0;
       if (onda == null) {
         // Sin grabación, al menos que se oiga lo que dice.
-        if (compas != null) {
-          await _esperar(comienzo(compas + 1) - audio.currentTime);
-        }
-        if (corte.isCompleted) return;
-        alEmpezar?.call();
+        await _esperar(comienzo(libre) - audio.currentTime);
+        if (corte.isCompleted) return () => -1.0;
+        alEmpezar?.call(desde(libre));
         alEmpezar = null;
-        await decir(verso);
-        if (corte.isCompleted) return;
+        await decir(texto);
+        if (corte.isCompleted) return () => -1.0;
+        libre = ((audio.currentTime - inicio()) / pista.compas).ceil();
+        suena = false;
         continue;
       }
-      final pronto = audio.currentTime + 0.05 + adelanto - inicio;
-      compas = max((pronto / pista.compas).ceil(), (compas ?? -1) + 1);
+      final pronto = audio.currentTime + 0.05 + adelanto - inicio();
+      final compas = max((pronto / pista.compas).ceil(), libre);
       final sonido = audio.createBuffer(1, onda.length, hzVoz)
         ..copyToChannel(onda.toJS, 0);
       _versos.add(_conectar(sonido, 1)..start(comienzo(compas) - adelanto));
+      libre = compas + 1;
+      suena = true;
       if (alEmpezar != null) {
         final avisar = alEmpezar;
         alEmpezar = null;
         unawaited(
           _esperar(comienzo(compas) - adelanto - audio.currentTime).then((_) {
-            if (!corte.isCompleted) avisar();
+            if (!corte.isCompleted) avisar(desde(compas));
           }),
         );
       }
       // Deja respirar a la pantalla antes de preparar el siguiente.
       await Future<void>.delayed(Duration.zero);
-      if (corte.isCompleted) return;
+      if (corte.isCompleted) return () => -1.0;
     }
-    if (compas != null) {
-      // El turno pasa antes del compás siguiente, con tiempo para la cuenta.
-      await _esperar(comienzo(compas + 1) - relevo - audio.currentTime);
-    }
+    if (suena) await _esperar(comienzo(libre) - relevo - audio.currentTime);
     if (!corte.isCompleted) _versos.clear();
+    return desde(libre);
   }
 
   @override
@@ -549,6 +562,7 @@ class VozWeb implements Voz {
   Future<String?> escuchar(
     void Function(String parcial) alOir, {
     required bool conReloj,
+    String recien = '',
     void Function()? alAbrir,
   }) {
     _estudio.despertar();
@@ -557,6 +571,7 @@ class VozWeb implements Voz {
     _antes = null;
     _cerrando = false;
     _conReloj = conReloj;
+    _recien = recien;
     _abrirOido(verso, alOir, alAbrir: alAbrir);
     return verso.future;
   }
@@ -598,13 +613,17 @@ class VozWeb implements Voz {
       _crudo = antes.isEmpty ? nuevo : '$antes\n$nuevo';
       final previo = _antes;
       if (previo == null) return;
-      _oidoHasta = sinCuenta(_crudo, previo);
+      _oidoHasta = sinCuenta(_crudo, previo, _recien);
       if (_oidoHasta.isEmpty) return;
       alOir(_oidoHasta);
       if (_conReloj || _cerrando) return;
       // Safari no siempre avisa que el verso terminó.
       _silencio?.cancel();
-      _silencio = Timer(pausaDeCierre, cerrarVerso);
+      _silencio = Timer(pausaDeCierre, () {
+        // Tras tanto silencio ya no viene nada más: no se espera al final.
+        _oido?.stop();
+        _terminar();
+      });
     }
 
     void alFallar(web.SpeechRecognitionErrorEvent e) {

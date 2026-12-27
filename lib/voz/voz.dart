@@ -34,8 +34,8 @@ class FallaDeVoz implements Exception {
   final Falla falla;
 }
 
-/// Los segundos que se han oído desde el primer golpe de la cuenta; negativos si
-/// todavía no llega. Sigue al audio de verdad: descuenta lo que demora en salir
+/// Los segundos que se han oído desde un golpe de la pista; negativos si todavía
+/// no llega. Sigue al audio de verdad: descuenta lo que demora en salir
 /// por el parlante o los audífonos, y si el audio se detiene, se detiene.
 typedef Pulso = double Function();
 
@@ -87,13 +87,24 @@ abstract class Voz {
   /// devuelve el [Pulso] que dice por dónde va lo que se oye.
   Future<Pulso> contar(Rival rival, Pista pista);
 
-  /// [rival] rapea un verso por compás, a tiempo con la pista si está sonando,
-  /// y termina al cerrar el último. [alEmpezar] avisa que ya entró.
-  Future<void> rapear(
-    List<String> versos,
+  /// Va pidiendo la voz de los [versos] que [rival] rapeará después, en orden. Lo
+  /// que se había adelantado y aún no se pide deja de hacer falta.
+  void adelantar(List<String> versos, Rival rival);
+
+  /// [rival] rapea un verso por compás, a tiempo con la pista si está sonando.
+  /// Entra en el primer compás que pueda, pero no antes de [faltan] segundos.
+  /// [verso] entrega cada uno cuando esté listo, y null al terminar.
+  /// [alEmpezar] avisa que ya entró.
+  ///
+  /// Termina un poco antes de cerrar el último, para que alcance a abrirse el
+  /// micrófono. El [Pulso] que devuelve está en cero en el compás siguiente, y
+  /// el de [alEmpezar], en el primero del rival.
+  Future<Pulso> rapear(
+    Future<String?> Function(int i) verso,
     Rival rival,
     Pista pista, {
-    void Function()? alEmpezar,
+    double faltan = 0,
+    void Function(Pulso pulso)? alEmpezar,
   });
 
   /// Dice [texto] con la voz del dispositivo, sin ritmo. Termina cuando se
@@ -103,7 +114,8 @@ abstract class Voz {
   /// Escucha un turno. [conReloj] espera a [cerrarVerso], haya o no silencio;
   /// si no, lo cierra la primera pausa larga. Nada cuenta hasta [tuTurno], así
   /// el micrófono puede abrirse durante la cuenta. [alAbrir] avisa que ya oye,
-  /// que la primera vez es después de que el usuario da permiso.
+  /// que la primera vez es después de que el usuario da permiso. [recien] es lo
+  /// que sonó justo antes del turno, por si el micrófono lo alcanza a oír.
   ///
   /// Lo que se dijo entre pausas cortas va en renglones aparte. Devuelve null
   /// si no oyó nada y lanza [FallaDeVoz] si no pudo escuchar. En la web hay que
@@ -111,6 +123,7 @@ abstract class Voz {
   Future<String?> escuchar(
     void Function(String parcial) alOir, {
     required bool conReloj,
+    String recien = '',
     void Function()? alAbrir,
   });
 
@@ -141,8 +154,9 @@ const esperaFinal = Duration(milliseconds: 1200);
 const _deCuenta = {'3', 'tres', '2', 'dos', '1', 'uno', '321', '32', '21'};
 
 /// Lo que dijo el usuario en [oido], sin lo que el micrófono alcanzó a oír antes
-/// de su turno: [antes] y el «¡tiempo!» de la cuenta.
-String sinCuenta(String oido, [String antes = '']) {
+/// de su turno: [antes], y el «¡tiempo!» de la cuenta o el final de [recien], que
+/// es lo último que dijo el rival.
+String sinCuenta(String oido, [String antes = '', String recien = '']) {
   final suyas = RegExp(r'\S+').allMatches(oido).toList();
   String limpia(Match m) =>
       m[0]!.toLowerCase().replaceAll(RegExp(r'[^\wáéíóúüñ]'), '');
@@ -156,6 +170,13 @@ String sinCuenta(String oido, [String antes = '']) {
       break;
     }
     if (i >= previas && !_deCuenta.contains(palabra)) break;
+  }
+  final cola = [for (final m in RegExp(r'\S+').allMatches(recien)) limpia(m)];
+  for (var n = min(cola.length, suyas.length - fuera); n > 0; n--) {
+    final dichas = [for (final m in suyas.skip(fuera).take(n)) limpia(m)];
+    if (dichas.join(' ') != cola.skip(cola.length - n).join(' ')) continue;
+    fuera += n;
+    break;
   }
   return fuera < suyas.length ? oido.substring(suyas[fuera].start) : '';
 }
