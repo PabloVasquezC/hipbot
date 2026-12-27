@@ -96,9 +96,9 @@ class _EscenarioState extends State<Escenario>
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       // Con poco alto no hay letra abajo, y se ve más la cara.
-                      stops: caja.maxHeight < 200
-                          ? const [0.6, 0.9, 1]
-                          : const [0.4, 0.8, 1],
+                      stops: caja.maxHeight < 240
+                          ? const [0.75, 0.94, 1]
+                          : const [0.5, 0.86, 1],
                       colors: [
                         c.fondo.withValues(alpha: 0),
                         c.fondo.withValues(alpha: 0.72),

@@ -93,7 +93,9 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   pide y lo ajusta al tempo de la pista. Sin conexión habla la voz del teléfono.
 - `lib/voz/rivales.dart` lista a los rivales: qué voz usa cada uno y con qué tono. Su
   figura es un modelo 3D propio: `herramientas/crear_raperos.py` lo fotografía con
-  Blender y `herramientas/luces_raperos.py` deja las imágenes en `assets/escena`.
+  Blender y `herramientas/luces_raperos.py` deja las imágenes en `assets/escena`. Las
+  caras son inventadas: mezclan rasgos del modelo humano de
+  [MakeHuman](http://www.makehumancommunity.org) (CC0).
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
   reloj: un compás por línea. En libre lo cierra una pausa larga, y los compases dicen
   cuántos versos fueron. La cuenta («3, 2, 1, ¡tiempo!») suena solo al principio:

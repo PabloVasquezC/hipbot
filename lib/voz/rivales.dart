@@ -17,7 +17,7 @@ enum Rival {
   dora(
     'Reina Dora',
     'Clara y filosa',
-    aspecto: 'rapera de afro, con lentes y aros de oro',
+    aspecto: 'rapera de afro, labios rojos y aros de oro',
     voz: 'dora',
     tono: 1,
     saludo: 'mi flow es un río, tu flow un depósito',
@@ -26,7 +26,7 @@ enum Rival {
   bruno(
     'Don Bruno',
     'Grave, de la vieja guardia',
-    aspecto: 'rapero de gorra, lentes oscuros y barba canosa',
+    aspecto: 'rapero de gorra, lentes y barba canosa',
     voz: 'santa',
     tono: 0.88,
     saludo: 'yo mando en la pista, yo soy el jefe',
@@ -35,7 +35,7 @@ enum Rival {
   alex(
     'Alex Filo',
     'Directo y sin adornos',
-    aspecto: 'rapero de capucha y gorra negras, con cadena de oro',
+    aspecto: 'rapero de capucha negra, barba corta y cadena de oro',
     voz: 'alex',
     tono: 1.06,
     saludo: 'tu verso es de goma, le falta cemento',
@@ -44,7 +44,7 @@ enum Rival {
   chispa(
     'Chispa',
     'Aguda y acelerada',
-    aspecto: 'rapera de pelo rojo, con lentes y media cara cubierta',
+    aspecto: 'rapera de pelo rojo, gorro de lana y chaqueta de cuero',
     voz: 'dora',
     tono: 1.16,
     saludo: 'yo prendo la pista y la pista se quema',

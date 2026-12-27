@@ -3,7 +3,7 @@
     pip install pillow numpy
     python herramientas/luces_raperos.py CARPETA_DE_LOS_PNG
 
-En assets/escena deja cada figura, la cara de cada rival y el humo, que va en
+En assets/escena deja cada figura, su boca abierta, la cara de cada rival y el humo, que va en
 blanco: la app lo tiñe con el color de la luz. Con la figura de Hipbot hace también
 los íconos de la app.
 """
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops, ImageFilter
 
 RAIZ = Path(__file__).parent.parent
 DESTINO = RAIZ / "assets" / "escena"
@@ -65,6 +65,18 @@ def cara(figura):
     return fondo.convert("RGB").resize((192, 192), Image.LANCZOS)
 
 
+def solo_boca(figura):
+    """La boca abierta, con el borde difuso para ponerla encima de la cara."""
+    x0, y0, x1, y1 = figura.getbbox()
+    aire = (x1 - x0) // 7
+    mascara = Image.new("L", figura.size)
+    mascara.paste(255, (x0 + aire, y0 + aire, x1 - aire, y1 - aire))
+    mascara = mascara.filter(ImageFilter.GaussianBlur(aire / 3))
+    alfa = ImageChops.multiply(figura.getchannel("A"), mascara)
+    figura.putalpha(alfa)
+    return figura
+
+
 def iconos(figura):
     """La cabeza de Hipbot contra su luz, en cada ícono que ya existe."""
     ancho = figura.width
@@ -105,6 +117,8 @@ def main():
     humo().save(DESTINO / "humo.webp", quality=70)
     for ruta in sorted(Path(sys.argv[1]).glob("*.png")):
         figura = Image.open(ruta).convert("RGBA")
+        if ruta.stem.endswith("_boca"):
+            figura = solo_boca(figura)
         chica = figura.resize((900, 900 * figura.height // figura.width), Image.LANCZOS)
         chica.save(DESTINO / f"{ruta.stem}.webp", quality=82, method=6)
         if ruta.stem in RIVALES:

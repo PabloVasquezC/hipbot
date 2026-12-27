@@ -857,7 +857,9 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
         alto < 480 ||
         _pista.youtube != null ||
         _turnos.any((t) => t.lineas.length > 1);
-    final altura = angosto ? 96.0 : min(300.0, alto * 0.38);
+    final altura = angosto
+        ? (alto < 560 ? 96.0 : 128.0)
+        : min(300.0, alto * 0.38);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       height: altura,

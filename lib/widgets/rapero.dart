@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../voz/rivales.dart';
 
 /// El rival en la tarima: cabecea con la pista y, cuando le toca, se acerca al
-/// micrófono y rapea.
+/// micrófono y mueve la boca.
 class Rapero extends StatefulWidget {
   const Rapero({
     super.key,
@@ -37,12 +37,27 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
     value: widget.hablando ? 1 : 0,
   );
 
+  /// Cuánto abre la boca: unas cinco sílabas por segundo, ninguna igual.
+  late final _boca = _ritmo.drive(
+    Animatable.fromCallback(
+      // Abre y cierra rápido: a medias se verían dos bocas.
+      (t) => widget.hablando && t > 0
+          ? (sin(t * 14 * 2 * pi) * 3 + sin(t * 9 * 2 * pi) * 2 + 0.5).clamp(
+              0.0,
+              1.0,
+            )
+          : 0.0,
+    ),
+  );
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Así al cambiar de rival no queda la tarima vacía.
     for (final r in Rival.values) {
-      precacheImage(AssetImage(_imagen(r)), context);
+      for (final boca in [false, true]) {
+        precacheImage(AssetImage(_imagen(r, boca: boca)), context);
+      }
     }
     _ajustar();
   }
@@ -77,7 +92,8 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  static String _imagen(Rival r) => 'assets/escena/${r.name}.webp';
+  static String _imagen(Rival r, {bool boca = false}) =>
+      'assets/escena/${r.name}${boca ? '_boca' : ''}.webp';
 
   /// Baja en cada golpe, y al rapear se mece de un lado a otro.
   Matrix4 _pose() {
@@ -102,7 +118,7 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
     child: LayoutBuilder(
       builder: (_, caja) {
         // Con poco alto se le ve solo la cara, en vez de achicarlo entero.
-        final alto = max(caja.maxHeight, 240.0);
+        final alto = max(caja.maxHeight, 220.0);
         return OverflowBox(
           alignment: Alignment.topCenter,
           maxHeight: alto,
@@ -118,11 +134,23 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
                   : const Duration(milliseconds: 300),
-              child: Image.asset(
-                _imagen(widget.rival),
+              child: Stack(
                 key: ValueKey(widget.rival),
-                height: alto,
-                excludeFromSemantics: true,
+                children: [
+                  Image.asset(
+                    _imagen(widget.rival),
+                    height: alto,
+                    excludeFromSemantics: true,
+                  ),
+                  FadeTransition(
+                    opacity: _boca,
+                    child: Image.asset(
+                      _imagen(widget.rival, boca: true),
+                      height: alto,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
