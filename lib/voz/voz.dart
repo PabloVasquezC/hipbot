@@ -2,6 +2,8 @@
 /// usuario. La web usa el navegador directamente y los teléfonos, plugins.
 library;
 
+import 'dart:math';
+
 import 'pistas.dart';
 import 'rivales.dart';
 import 'voz_nativa.dart' if (dart.library.js_interop) 'voz_web.dart';
@@ -28,6 +30,11 @@ class FallaDeVoz implements Exception {
   final Falla falla;
 }
 
+/// Los segundos que se han oído desde el primer golpe de la cuenta; negativos si
+/// todavía no llega. Sigue al audio de verdad: descuenta lo que demora en salir
+/// por el parlante o los audífonos, y si el audio se detiene, se detiene.
+typedef Pulso = double Function();
+
 abstract class Voz {
   factory Voz() => crearVoz();
 
@@ -39,14 +46,13 @@ abstract class Voz {
   Future<void> sonarPista(Pista pista);
   void pararPista();
 
-  /// Pide permiso para el micrófono, si falta. Lanza [FallaDeVoz] si no se
-  /// puede. En la web hay que llamarla al tocar algo.
-  Future<void> prepararOido();
+  /// Va pidiendo la voz de la cuenta, para que esté lista al empezar.
+  void preparar(Rival rival, Pista pista);
 
-  /// [rival] cuenta «tres, dos, uno, ¡tiempo!», una palabra por golpe y a tiempo
-  /// con la pista. Termina en el primer golpe, cuando la cuenta empieza, y
-  /// sigue sonando durante el compás.
-  Future<void> contar(Rival rival, Pista pista);
+  /// [rival] cuenta «tres, dos, uno, ¡tiempo!», con un golpe de baquetas en
+  /// cada tiempo del compás siguiente. Termina al dejarla programada, y
+  /// devuelve el [Pulso] que dice por dónde va lo que se oye.
+  Future<Pulso> contar(Rival rival, Pista pista);
 
   /// [rival] rapea un verso por compás, a tiempo con la pista si está sonando,
   /// y termina al cerrar el último. [alEmpezar] avisa que ya entró.
@@ -61,14 +67,22 @@ abstract class Voz {
   /// calla, y si no hay voz termina igual.
   Future<void> decir(String texto);
 
-  /// Escucha un turno. Con [durante] lo corta el reloj, haya o no silencio; sin
-  /// él, la primera pausa larga. Lo que se dijo entre pausas cortas va en
-  /// renglones aparte. Devuelve null si no oyó nada y lanza [FallaDeVoz] si no
-  /// pudo escuchar.
+  /// Escucha un turno. [conReloj] espera a [cerrarVerso], haya o no silencio;
+  /// si no, lo cierra la primera pausa larga. Nada cuenta hasta [tuTurno], así
+  /// el micrófono puede abrirse durante la cuenta. [alAbrir] avisa que ya oye,
+  /// que la primera vez es después de que el usuario da permiso.
+  ///
+  /// Lo que se dijo entre pausas cortas va en renglones aparte. Devuelve null
+  /// si no oyó nada y lanza [FallaDeVoz] si no pudo escuchar. En la web hay que
+  /// llamarla al tocar algo, la primera vez.
   Future<String?> escuchar(
     void Function(String parcial) alOir, {
-    Duration? durante,
+    required bool conReloj,
+    void Function()? alAbrir,
   });
+
+  /// Empieza el turno del usuario: lo oído hasta ahora era la cuenta o el rival.
+  void tuTurno();
 
   /// Da el turno por terminado sin esperar la pausa.
   void cerrarVerso();
@@ -91,14 +105,27 @@ const pausaDeCierre = Duration(milliseconds: 1800);
 /// últimas palabras: siempre va un poco atrás de la voz.
 const esperaFinal = Duration(milliseconds: 1200);
 
-/// El final de la cuenta, si el micrófono alcanzó a oírla por el parlante.
-final _restoDeCuenta = RegExp(
-  r'^(?:(?:3|tres|2|dos|1|uno)\W+|321\W*)*tiempo\b\W*',
-  caseSensitive: false,
-);
+const _deCuenta = {'3', 'tres', '2', 'dos', '1', 'uno', '321', '32', '21'};
 
-/// Lo que dijo el usuario, sin el «¡tiempo!» que le dio la entrada.
-String sinCuenta(String oido) => oido.replaceFirst(_restoDeCuenta, '');
+/// Lo que dijo el usuario en [oido], sin lo que el micrófono alcanzó a oír antes
+/// de su turno: [antes] y el «¡tiempo!» de la cuenta.
+String sinCuenta(String oido, [String antes = '']) {
+  final suyas = RegExp(r'\S+').allMatches(oido).toList();
+  String limpia(Match m) =>
+      m[0]!.toLowerCase().replaceAll(RegExp(r'[^\wáéíóúüñ]'), '');
+  // El reconocimiento va atrasado: el final de la cuenta llega después.
+  final previas = RegExp(r'\S+').allMatches(antes).length;
+  var fuera = min(previas, suyas.length);
+  for (var i = 0; i < suyas.length && i < previas + 4; i++) {
+    final palabra = limpia(suyas[i]);
+    if (palabra == 'tiempo') {
+      fuera = max(fuera, i + 1);
+      break;
+    }
+    if (i >= previas && !_deCuenta.contains(palabra)) break;
+  }
+  return fuera < suyas.length ? oido.substring(suyas[fuera].start) : '';
+}
 
 /// Une en renglones lo que el micrófono entregó por partes. Chrome en Android
 /// repite en cada parte lo anterior: ahí queda solo la última versión.

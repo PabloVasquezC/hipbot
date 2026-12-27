@@ -213,9 +213,13 @@ class _PartidaState extends State<Partida> {
     });
     String? aviso;
     try {
-      final verso = await widget.voz.escuchar((parcial) {
-        if (oreja == _oreja) _campo.text = parcial;
-      });
+      final verso = await widget.voz.escuchar(
+        (parcial) {
+          if (oreja == _oreja) _campo.text = parcial;
+        },
+        conReloj: false,
+        alAbrir: widget.voz.tuTurno,
+      );
       if (oreja != _oreja) return;
       if (verso == null || verso.trim().isEmpty) {
         aviso = 'No te escuché. Toca el micrófono para repetir.';

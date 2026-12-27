@@ -93,9 +93,13 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   clase más ahí.
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
   reloj: un compás de cuenta («3, 2, 1, ¡tiempo!») y uno por línea. El micrófono abre
-  medio golpe antes y cierra medio golpe después. En libre lo cierra una pausa larga, y
+  antes de la cuenta, porque encenderlo puede cortar el sonido un momento, y cierra
+  medio golpe después. En libre lo cierra una pausa larga, y
   los compases dicen cuántos versos fueron. La batalla sigue sola hasta completar las
   pasadas, o hasta que el usuario calla o toca «Terminar».
+- Todo sigue un solo reloj, el del audio que se oye, con lo que demoran los audífonos.
+  La cuenta lleva un golpe de baquetas en cada tiempo. La voz entra un poco antes de su
+  golpe si la sílaba empieza con una consonante larga (`ataque` en `rapeo.dart`).
 - En iPhone, Safari a veces deja de entregar lo que oye
   ([WebKit 321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Por eso hay un
   tope de espera, y el texto siempre está disponible.
