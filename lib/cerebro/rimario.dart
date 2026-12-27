@@ -39,7 +39,7 @@ const _minimoMultisilabica = 3;
 
 /// Palabras que se dicen apoyadas en la siguiente. Las que cambian con la tilde
 /// («tú», «sí», «qué») no están: escritas así sí llevan acento.
-const _atonas = {
+const atonas = {
   'a', 'al', 'aunque', 'como', 'con', 'cuando', 'de', 'del', 'desde', 'donde',
   'e', 'el', 'en', 'entre', 'es', 'ha', 'han', 'has', 'hasta', 'he', 'la',
   'las', 'le', 'les', 'lo', 'los', 'me', 'mi', 'mis', 'ni', 'no', 'nos', 'o',
@@ -95,7 +95,7 @@ class _Palabra {
   final int primera;
   bool cierra = false;
 
-  bool get atona => !cierra && _atonas.contains(texto);
+  bool get atona => !cierra && atonas.contains(texto);
   int get tonica => primera + sonido.tonica;
   int get ultima => primera + sonido.silabas.length - 1;
 

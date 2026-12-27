@@ -247,6 +247,16 @@ void main() {
     expect(pintadas.last, 'cion');
   });
 
+  testWidgets('cada turno muestra su puntaje y por qué', (t) async {
+    await abrir(t);
+    await escribir(t, 'soy el rey de la calle\nle doy cada detalle');
+    expect(find.textContaining(RegExp(r'^\d+ puntos?$')), findsNWidgets(2));
+    await t.tap(find.textContaining(RegExp(r'^\d+ puntos?$')).first);
+    await t.pumpAndSettle();
+    expect(find.text('Rima consonante con «detalle»'), findsOneWidget);
+    expect(find.text('Qué da puntos'), findsOneWidget);
+  });
+
   testWidgets('una línea vacía no crea un turno', (t) async {
     await abrir(t);
     await t.tap(find.text('Rimar'));
@@ -303,6 +313,7 @@ void main() {
     await esperarRespuesta(t);
     expect(perfil.vacio, isTrue);
     expect(find.byTooltip('Guardar mi verso'), findsNothing);
+    expect(find.textContaining('punto'), findsNothing);
   });
 
   testWidgets('el nombre de MC se elige y saluda en la batalla', (t) async {
