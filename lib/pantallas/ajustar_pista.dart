@@ -421,8 +421,8 @@ class _AjustarPistaState extends State<AjustarPista>
           alignment: Alignment.center,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: van > 0 ? c.verso : c.tarjeta,
-            borderRadius: BorderRadius.circular(18),
+            color: c.tarjeta,
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(color: van > 0 ? c.rima : c.borde, width: 2),
           ),
           child: Column(
@@ -471,7 +471,7 @@ class _AjustarPistaState extends State<AjustarPista>
                     minimumSize: const Size(48, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                   child: Text(

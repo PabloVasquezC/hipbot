@@ -251,7 +251,10 @@ void main() {
     await abrir(t);
     await escribir(t, 'soy el rey de la calle\nle doy cada detalle');
     expect(find.textContaining(RegExp(r'^\d+ puntos?$')), findsNWidgets(2));
-    await t.tap(find.textContaining(RegExp(r'^\d+ puntos?$')).first);
+    final mios = find.textContaining(RegExp(r'^\d+ puntos?$')).first;
+    await t.ensureVisible(mios);
+    await t.pumpAndSettle();
+    await t.tap(mios);
     await t.pumpAndSettle();
     expect(find.text('Rima consonante con «detalle»'), findsOneWidget);
     expect(find.text('Qué da puntos'), findsOneWidget);
@@ -280,14 +283,17 @@ void main() {
     await abrir(t);
     await tirarEjemplo(t);
     await esperarRespuesta(t);
-    await t.tap(find.byTooltip('Guardar mi verso'));
-    await t.tap(find.byTooltip('Guardar la rima de Hipbot'));
+    for (final boton in ['Guardar mi verso', 'Guardar la rima de Hipbot']) {
+      await t.ensureVisible(find.byTooltip(boton));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip(boton));
+    }
     await t.pumpAndSettle();
     expect(perfil.rimas.map((r) => r.delBot), [true, false]);
     expect((perfil.batallas, perfil.versos), (1, 1));
 
     // Pedir otra rima no suma versos.
-    await t.tap(find.text('Otra rima'));
+    await tocar(t, 'Otra rima');
     await esperarRespuesta(t);
     expect(perfil.versos, 1);
 
@@ -710,7 +716,9 @@ void main() {
     testWidgets('cada rival sale a escena con su propio avatar', (t) async {
       await abrir(t);
       for (final r in Rival.values) {
-        await tocar(t, r.estilo);
+        await t.ensureVisible(find.byType(Retrato).at(r.index));
+        await t.pumpAndSettle();
+        await t.tap(find.byType(Retrato).at(r.index));
         await t.pumpAndSettle();
         expect(
           find.bySemanticsLabel('${r.nombre}, ${r.aspecto}'),

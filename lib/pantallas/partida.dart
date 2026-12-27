@@ -240,11 +240,11 @@ class _PartidaState extends State<Partida> {
   Widget build(BuildContext context) {
     final c = Colores.de(context);
     return Scaffold(
-      // Las ondas de la cabeza siguen por detrás de la barra.
+      // La tarima sigue por detrás de la barra.
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: fondoDeBarra(c),
-        foregroundColor: c.sobreAcento,
+        foregroundColor: c.tinta,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -254,28 +254,34 @@ class _PartidaState extends State<Partida> {
         title: Text(
           'Etapa ${widget.lugar + 1}',
           style: TextStyle(
-            fontFamily: 'Rubik',
+            fontFamily: 'Barlow',
             fontSize: 17,
             fontWeight: FontWeight.w600,
-            color: c.sobreAcento,
+            color: c.tinta,
           ),
         ),
       ),
       body: Pagina(
-        aRas: _fase != _Fase.crisis,
-        cabeza: switch (_fase) {
-          _Fase.presentacion => [_hipbot(alto: 220)],
-          // Con el teclado abierto se achica, para que se vea el botón.
-          _Fase.jugando || _Fase.juicio => [
-            _hipbot(
-              hablando: _juicio == null,
-              alto: MediaQuery.viewInsetsOf(context).bottom > 0 ? 90 : 150,
-            ),
-          ],
-          _Fase.superada => [_hipbot(hablando: true, alto: 220)],
-          _Fase.perdida => [_hipbot()],
-          _Fase.crisis => const [SizedBox(height: 24)],
-        },
+        figura: _fase == _Fase.crisis
+            ? null
+            : Rapero(
+                rival: Rival.hipbot,
+                hablando:
+                    _fase == _Fase.superada ||
+                    _fase == _Fase.jugando && _juicio == null,
+              ),
+        cabeza: [
+          SizedBox(
+            height: switch (_fase) {
+              // Con el teclado abierto se achica, para que se vea el botón.
+              _Fase.jugando || _Fase.juicio =>
+                MediaQuery.viewInsetsOf(context).bottom > 0 ? 60 : 130,
+              _Fase.presentacion || _Fase.superada => 230,
+              _Fase.perdida => 190,
+              _Fase.crisis => 24,
+            },
+          ),
+        ],
         hijos: switch (_fase) {
           _Fase.presentacion => _presentacion(c),
           _Fase.jugando || _Fase.juicio => _juego(c),
@@ -308,18 +314,13 @@ class _PartidaState extends State<Partida> {
     child: const Text('Ver las etapas'),
   );
 
-  Widget _hipbot({bool hablando = false, double alto = 190}) => SizedBox(
-    height: alto,
-    child: Rapero(rival: Rival.hipbot, hablando: hablando),
-  );
-
   List<Widget> _presentacion(Colores c) {
     final e = _etapa;
     final ganadas = widget.perfil.estrellas(e.id);
     return [
       Semantics(
         header: true,
-        child: Text(e.nombre, style: titular(c.tinta, 28)),
+        child: Text(e.nombre, style: titular(c.tinta, 40)),
       ),
       const SizedBox(height: 12),
       Text(e.explicacion, style: _cuerpo(c)),
@@ -525,7 +526,7 @@ class _PartidaState extends State<Partida> {
         child: Text(
           ultima ? 'Me ganaste la final' : 'Etapa superada',
           textAlign: TextAlign.center,
-          style: titular(c.tinta, 28),
+          style: titular(c.tinta, 40),
         ),
       ),
       const SizedBox(height: 10),
@@ -550,7 +551,7 @@ class _PartidaState extends State<Partida> {
   }
 
   List<Widget> _perdida(Colores c) => [
-    Text('Esta la gané yo', style: titular(c.tinta, 28)),
+    Text('Esta la gané yo', style: titular(c.tinta, 40)),
     const SizedBox(height: 14),
     _lineas(c, _juicio!),
     const SizedBox(height: 14),

@@ -3,16 +3,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tema.dart';
 
-/// La parte iluminada de cada pantalla: el acento de fondo, con ondas de
-/// parlante que salen del centro. Con [golpe] empujan al ritmo de la pista.
+/// La tarima de cada pantalla: humo, un foco blanco por la izquierda y otro del
+/// color del acento por la derecha. Con [golpe] las luces laten con la pista.
 class Escenario extends StatefulWidget {
-  const Escenario({super.key, this.golpe, required this.builder});
+  const Escenario({super.key, this.golpe, this.figura, required this.child});
 
   /// Lo que dura un golpe de la pista, o null si no suena.
   final Duration? golpe;
 
-  /// Recibe el avance del golpe, de 0 a 1, para moverse con él.
-  final Widget Function(BuildContext context, Animation<double> pulso) builder;
+  /// Quien está en la tarima, detrás de [child]. Recibe el avance del golpe,
+  /// de 0 a 1, para moverse con él.
+  final Widget Function(Animation<double> pulso)? figura;
+  final Widget child;
 
   @override
   State<Escenario> createState() => _EscenarioState();
@@ -22,6 +24,11 @@ class _EscenarioState extends State<Escenario>
     with SingleTickerProviderStateMixin {
   // En reposo queda al final del golpe.
   late final _pulso = AnimationController(vsync: this, value: 1);
+
+  /// Cada golpe enciende las luces y se van apagando.
+  late final _luz = _pulso.drive(
+    Tween(begin: 1.0, end: 0.72).chain(CurveTween(curve: Curves.easeOutCubic)),
+  );
 
   @override
   void didChangeDependencies() {
@@ -56,26 +63,53 @@ class _EscenarioState extends State<Escenario>
   @override
   Widget build(BuildContext context) {
     final c = Colores.de(context);
-    final oscura = c.sobreAcento == Colores.tintaOscura;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: oscura ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
-      child: ClipPath(
-        clipper: const _Corte(),
+      value: SystemUiOverlayStyle.light,
+      child: ClipRect(
         child: Stack(
           children: [
             Positioned.fill(
               child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _PintorOndas(
-                    _pulso,
-                    c.acento,
-                    // Hacia el lado contrario de la letra, que se lee mejor.
-                    oscura ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
+                child: FadeTransition(
+                  opacity: _luz,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const _Humo(Colors.white),
+                      Transform.flip(flipX: true, child: _Humo(c.acento)),
+                    ],
                   ),
                 ),
               ),
             ),
-            widget.builder(context, _pulso),
+            if (widget.figura case final figura?)
+              Positioned.fill(
+                top: MediaQuery.viewPaddingOf(context).top + 28,
+                child: figura(_pulso),
+              ),
+            // Se funde con la página, y ahí se apoya la letra.
+            Positioned.fill(
+              child: LayoutBuilder(
+                builder: (_, caja) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      // Con poco alto no hay letra abajo, y se ve más la cara.
+                      stops: caja.maxHeight < 240
+                          ? const [0.75, 0.94, 1]
+                          : const [0.5, 0.86, 1],
+                      colors: [
+                        c.fondo.withValues(alpha: 0),
+                        c.fondo.withValues(alpha: 0.72),
+                        c.fondo,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            widget.child,
           ],
         ),
       ),
@@ -83,52 +117,52 @@ class _EscenarioState extends State<Escenario>
   }
 }
 
-/// El borde de abajo, en diagonal.
-class _Corte extends CustomClipper<Path> {
-  const _Corte();
+class _Humo extends StatelessWidget {
+  const _Humo(this.luz);
 
-  @override
-  Path getClip(Size s) => Path()
-    ..lineTo(s.width, 0)
-    ..lineTo(s.width, s.height - 22)
-    ..lineTo(0, s.height)
-    ..close();
-
-  @override
-  bool shouldReclip(_Corte otro) => false;
-}
-
-class _PintorOndas extends CustomPainter {
-  _PintorOndas(this.pulso, this.acento, this.luz) : super(repaint: pulso);
-
-  final Animation<double> pulso;
-  final Color acento;
   final Color luz;
 
-  static const _paso = 46.0;
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/escena/humo.webp',
+    fit: BoxFit.cover,
+    alignment: Alignment.topLeft,
+    color: luz,
+    excludeFromSemantics: true,
+  );
+}
+
+/// Lo que hay en la tarima de cada módulo, a la derecha de su título.
+class Objeto extends StatelessWidget {
+  const Objeto(this.nombre, {super.key});
+
+  /// El de su imagen en assets/escena.
+  final String nombre;
+
+  /// Lo que debe dejarle libre el texto.
+  static const ancho = 120.0;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = acento);
-    final centro = Offset(size.width / 2, size.height * 0.6);
-    final lejos = centro.distance + _paso;
-    // Cada golpe empuja las ondas un paso: rápido al principio y frenando.
-    final empuje = Curves.easeOutCubic.transform(pulso.value) * _paso;
-    for (var r = empuje; r < lejos; r += _paso) {
-      canvas.drawCircle(
-        centro,
-        r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 20
-          ..color = luz.withValues(alpha: 0.3 * (1 - r / lejos)),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PintorOndas otro) =>
-      otro.acento != acento || otro.luz != luz;
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: const Alignment(1, -0.4),
+          minWidth: 0,
+          maxWidth: 300,
+          maxHeight: 300,
+          child: Transform.translate(
+            offset: const Offset(72, 0),
+            child: Image.asset(
+              'assets/escena/$nombre.webp',
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Entra subiendo desde abajo la primera vez que aparece.
@@ -146,7 +180,7 @@ class Entra extends StatelessWidget {
     curve: Curves.easeOutCubic,
     builder: (_, t, child) => Opacity(
       opacity: t,
-      child: Transform.translate(offset: Offset(0, 28 * (1 - t)), child: child),
+      child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: child),
     ),
     child: child,
   );

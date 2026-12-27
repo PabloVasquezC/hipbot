@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../etapas/etapas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../widgets/escenario.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/pagina.dart';
 
@@ -22,10 +23,11 @@ class ListaEtapas extends StatelessWidget {
       final c = Colores.de(context);
       final superadas = etapas.where((e) => perfil.estrellas(e.id) > 0).length;
       final estrellas = etapas.fold(0, (n, e) => n + perfil.estrellas(e.id));
-      final texto = TextStyle(fontSize: 16, height: 1.4, color: c.sobreAcento);
+      final texto = TextStyle(fontSize: 16, height: 1.4, color: c.tinta);
       return Pagina(
+        figura: const Objeto('etapas'),
         cabeza: [
-          Text('Etapas', style: titular(c.sobreAcento, 34)),
+          Text('Etapas', style: titular(c.tinta, 52)),
           const SizedBox(height: 8),
           Text(
             'Responde mis líneas cumpliendo la regla de cada etapa. Al '
@@ -33,14 +35,14 @@ class ListaEtapas extends StatelessWidget {
             style: texto,
           ),
           const SizedBox(height: 16),
-          Text(rangoPor(superadas), style: titular(c.sobreAcento, 20)),
+          Text(rangoPor(superadas), style: titular(c.tinta, 22)),
           const SizedBox(height: 8),
-          Barra(valor: superadas, total: etapas.length, color: c.sobreAcento),
-          const SizedBox(height: 6),
+          Barra(valor: superadas, total: etapas.length),
+          const SizedBox(height: 8),
           Text(
             '$superadas de ${etapas.length} etapas superadas, $estrellas de '
             '${etapas.length * 3} estrellas',
-            style: TextStyle(fontSize: 14, color: c.sobreAcento),
+            style: TextStyle(fontSize: 14, color: c.apagada),
           ),
         ],
         hijos: [
@@ -81,18 +83,25 @@ class _Fila extends StatelessWidget {
     final cerrada = onTap == null;
     // La que toca jugar resalta con el acento.
     final toca = !cerrada && estrellas == 0;
-    final tinta = toca ? c.sobreAcento : c.tinta;
+    final tinta = toca
+        ? c.sobreAcento
+        : cerrada
+        ? c.apagada
+        : c.tinta;
     return MergeSemantics(
       child: Semantics(
         button: true,
         enabled: !cerrada,
         child: Material(
           color: cerrada
-              ? c.tarjeta.withValues(alpha: 0.45)
+              ? Colors.transparent
               : toca
               ? c.acento
               : c.tarjeta,
-          borderRadius: BorderRadius.circular(18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(6),
+            side: BorderSide(color: toca ? c.acento : c.borde),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -130,7 +139,11 @@ class _Fila extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   if (cerrada)
-                    Icon(Icons.lock, color: tinta, semanticLabel: 'Cerrada')
+                    Icon(
+                      Icons.lock_outline,
+                      color: tinta,
+                      semanticLabel: 'Cerrada',
+                    )
                   else if (toca)
                     Icon(Icons.play_arrow, color: tinta, semanticLabel: 'Jugar')
                   else

@@ -51,7 +51,7 @@ class Puntos extends StatelessWidget {
         children: [
           Semantics(
             header: true,
-            child: Text(_contar(sumar(puntajes)), style: titular(c.tinta, 26)),
+            child: Text(_contar(sumar(puntajes)), style: titular(c.tinta, 36)),
           ),
           for (final (i, linea) in lineas.indexed)
             Padding(
@@ -71,7 +71,7 @@ class Puntos extends StatelessWidget {
                             estilo: TextStyle(
                               fontSize: 18,
                               height: 1.3,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: c.tinta,
                             ),
                             tramos: colores.elementAtOrNull(i) ?? const [],
@@ -80,7 +80,7 @@ class Puntos extends StatelessWidget {
                         Text(
                           '${puntajes[i].puntos}',
                           semanticsLabel: _contar(puntajes[i].puntos),
-                          style: titular(c.tinta, 18),
+                          style: titular(c.tinta, 24),
                         ),
                       ],
                     ),
@@ -121,7 +121,7 @@ class _Fila extends StatelessWidget {
           child: Text(
             '+$puntos',
             style: estilo.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),

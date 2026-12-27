@@ -46,7 +46,7 @@ class TarjetaDeConsigna extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
       decoration: BoxDecoration(
         color: c.tarjeta,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(color: c.borde),
       ),
       child: Row(
@@ -60,8 +60,9 @@ class TarjetaDeConsigna extends StatelessWidget {
                   Text(
                     consigna.motivos.single.nombre,
                     style: TextStyle(
-                      fontFamily: 'Bowlby One',
-                      fontSize: 24,
+                      fontFamily: 'Barlow Condensed',
+                      fontWeight: FontWeight.w600,
+                      fontSize: 30,
                       height: 1.15,
                       color: c.tinta,
                     ),
@@ -114,8 +115,9 @@ class TiraDeConsigna extends StatelessWidget {
                   TextSpan(
                     text: consigna.motivos.single.nombre,
                     style: const TextStyle(
-                      fontFamily: 'Bowlby One',
-                      fontSize: 20,
+                      fontFamily: 'Barlow Condensed',
+                      fontWeight: FontWeight.w600,
+                      fontSize: 24,
                     ),
                   ),
                 ],
@@ -157,8 +159,8 @@ class _Objeto extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: usado ? c.acento : c.fondo,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: usado ? c.acento : c.borde, width: 2),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: usado ? c.acento : c.borde),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

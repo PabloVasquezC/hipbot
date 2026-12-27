@@ -5,9 +5,10 @@ import 'escenario.dart';
 
 /// Títulos de la app.
 TextStyle titular(Color color, double tamano) => TextStyle(
-  fontFamily: 'Bowlby One',
+  fontFamily: 'Barlow Condensed',
   fontSize: tamano,
-  height: 1.15,
+  fontWeight: FontWeight.w600,
+  height: 1.1,
   color: color,
 );
 
@@ -15,29 +16,30 @@ ButtonStyle botonLleno(Colores c) => FilledButton.styleFrom(
   backgroundColor: c.acento,
   foregroundColor: c.sobreAcento,
   minimumSize: const Size(80, 52),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
   textStyle: const TextStyle(
-    fontFamily: 'Rubik',
+    fontFamily: 'Barlow',
     fontSize: 16,
     fontWeight: FontWeight.w600,
   ),
 );
 
-/// Transparente arriba del todo y del color del acento al desplazar la página.
+/// Transparente arriba del todo y oscura al desplazar la página.
 Color fondoDeBarra(Colores c) => WidgetStateColor.resolveWith(
   (estados) => estados.contains(WidgetState.scrolledUnder)
-      ? c.acento
-      : c.acento.withValues(alpha: 0),
+      ? c.tarjeta
+      : c.tarjeta.withValues(alpha: 0),
 );
 
 ButtonStyle botonTexto(Colores c) => TextButton.styleFrom(
   foregroundColor: c.tinta,
   minimumSize: const Size(48, 48),
   textStyle: const TextStyle(
-    fontFamily: 'Rubik',
+    fontFamily: 'Barlow',
     fontSize: 15,
     fontWeight: FontWeight.w600,
     decoration: TextDecoration.underline,
+    decorationThickness: 1,
   ),
 );
 
@@ -45,16 +47,16 @@ InputDecoration decorarCampo(Colores c, {String? etiqueta, String? ejemplo}) =>
     InputDecoration(
       labelText: etiqueta,
       hintText: ejemplo,
-      labelStyle: TextStyle(color: c.tinta),
-      hintStyle: TextStyle(color: c.tinta.withValues(alpha: 0.65)),
+      labelStyle: TextStyle(color: c.apagada),
+      hintStyle: TextStyle(color: c.apagada),
       counterText: '',
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: c.tinta.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(6),
+        borderSide: BorderSide(color: c.tinta.withValues(alpha: 0.35)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: c.tinta, width: 2),
+        borderRadius: BorderRadius.circular(6),
+        borderSide: BorderSide(color: c.tinta, width: 1.5),
       ),
     );
 
@@ -63,15 +65,15 @@ class Pagina extends StatelessWidget {
   const Pagina({
     super.key,
     this.cabeza = const [],
-    this.aRas = false,
+    this.figura,
     required this.hijos,
   });
 
-  /// Lo que va arriba, sobre el escenario. Su letra es [Colores.sobreAcento].
+  /// Lo que va arriba, sobre el escenario.
   final List<Widget> cabeza;
 
-  /// La cabeza llega hasta el borde del escenario, sin aire abajo.
-  final bool aRas;
+  /// Quien está en la tarima, detrás de la cabeza.
+  final Widget? figura;
   final List<Widget> hijos;
 
   Widget _columna(List<Widget> hijos, EdgeInsets relleno) => SafeArea(
@@ -100,9 +102,15 @@ class Pagina extends StatelessWidget {
         children: [
           if (cabeza.isNotEmpty)
             Escenario(
-              builder: (_, _) => _columna(
+              figura: figura == null ? null : (_) => figura!,
+              child: _columna(
                 cabeza,
-                EdgeInsets.fromLTRB(20, 16 + margen.top, 20, aRas ? 0 : 44),
+                EdgeInsets.fromLTRB(
+                  20,
+                  16 + margen.top,
+                  figura is Objeto ? 20 + Objeto.ancho : 20,
+                  24,
+                ),
               ),
             ),
           _columna(
@@ -130,7 +138,7 @@ class Subtitulo extends StatelessWidget {
     padding: const EdgeInsets.only(top: 28, bottom: 10),
     child: Semantics(
       header: true,
-      child: Text(texto, style: titular(Colores.de(context).tinta, 20)),
+      child: Text(texto, style: titular(Colores.de(context).tinta, 24)),
     ),
   );
 }
@@ -149,7 +157,7 @@ class Tarjeta extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: Colores.de(context).tarjeta,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(6),
       side: BorderSide(color: Colores.de(context).borde),
     ),
     clipBehavior: Clip.antiAlias,
@@ -159,22 +167,14 @@ class Tarjeta extends StatelessWidget {
 
 /// Avance de 0 a [total], con su lectura en texto al lado.
 class Barra extends StatelessWidget {
-  const Barra({
-    super.key,
-    required this.valor,
-    required this.total,
-    this.color,
-  });
+  const Barra({super.key, required this.valor, required this.total});
 
   final int valor;
   final int total;
 
-  /// El acento, si no se dice otro.
-  final Color? color;
-
   @override
   Widget build(BuildContext context) {
-    final color = this.color ?? Colores.de(context).acento;
+    final color = Colores.de(context).acento;
     return ExcludeSemantics(
       child: TweenAnimationBuilder(
         tween: Tween(end: total == 0 ? 0.0 : valor / total),
@@ -184,8 +184,8 @@ class Barra extends StatelessWidget {
         curve: Curves.easeOutCubic,
         builder: (_, avance, _) => LinearProgressIndicator(
           value: avance,
-          minHeight: 10,
-          borderRadius: BorderRadius.circular(5),
+          minHeight: 3,
+          borderRadius: BorderRadius.circular(2),
           color: color,
           backgroundColor: color.withValues(alpha: 0.24),
         ),

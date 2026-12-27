@@ -4,6 +4,7 @@ import '../aprende/lecciones.dart';
 import '../cerebro/pares.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../widgets/escenario.dart';
 import '../widgets/pagina.dart';
 
 /// Lista de lecciones, agrupadas por lo que trabajan.
@@ -27,20 +28,21 @@ class Aprende extends StatelessWidget {
       builder: (context, _) {
         final hechas = lecciones.where((l) => perfil.aprendio(l.id)).length;
         return Pagina(
+          figura: const Objeto('aprende'),
           cabeza: [
-            Text('Aprende', style: titular(c.sobreAcento, 34)),
+            Text('Aprende', style: titular(c.tinta, 52)),
             const SizedBox(height: 8),
             Text(
               'Recursos literarios y estructuras poéticas, con ejemplos y '
               'espacio para practicar.',
-              style: TextStyle(fontSize: 16, height: 1.4, color: c.sobreAcento),
+              style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
             ),
             const SizedBox(height: 16),
-            Barra(valor: hechas, total: lecciones.length, color: c.sobreAcento),
-            const SizedBox(height: 6),
+            Barra(valor: hechas, total: lecciones.length),
+            const SizedBox(height: 8),
             Text(
               '$hechas de ${lecciones.length} lecciones aprobadas',
-              style: TextStyle(fontSize: 14, color: c.sobreAcento),
+              style: TextStyle(fontSize: 14, color: c.apagada),
             ),
           ],
           hijos: [
@@ -54,7 +56,7 @@ class Aprende extends StatelessWidget {
                 ),
                 title: Text.rich(
                   TextSpan(
-                    style: titular(c.tinta, 18),
+                    style: titular(c.tinta, 24),
                     children: [
                       const TextSpan(text: 'C'),
                       for (final (letra, timbre) in const [
@@ -77,7 +79,7 @@ class Aprende extends StatelessWidget {
                 subtitle: Text(
                   'Pega una letra y mira qué rima con qué',
                   style: TextStyle(
-                    fontFamily: 'Rubik',
+                    fontFamily: 'Barlow',
                     fontSize: 15,
                     height: 1.3,
                     color: c.tinta,
@@ -125,7 +127,7 @@ class _Fila extends StatelessWidget {
       title: Text(
         leccion.titulo,
         style: TextStyle(
-          fontFamily: 'Rubik',
+          fontFamily: 'Barlow',
           fontSize: 17,
           fontWeight: FontWeight.w600,
           color: c.tinta,
@@ -134,14 +136,14 @@ class _Fila extends StatelessWidget {
       subtitle: Text(
         leccion.resumen,
         style: TextStyle(
-          fontFamily: 'Rubik',
+          fontFamily: 'Barlow',
           fontSize: 15,
           height: 1.3,
-          color: c.tinta,
+          color: c.apagada,
         ),
       ),
       trailing: Icon(
-        hecha ? Icons.check_circle : Icons.chevron_right,
+        hecha ? Icons.check : Icons.chevron_right,
         color: hecha ? c.acento : c.tinta,
         semanticLabel: hecha ? 'Aprobada' : null,
       ),
