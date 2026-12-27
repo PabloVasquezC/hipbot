@@ -88,7 +88,9 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 - `api/voz.py` dice cualquier verso con cada sílaba en su lugar. Corre como función en
   Vercel, con un modelo de voz abierto y sin servicios pagos. `lib/voz/rapeo.dart` se lo
   pide y lo ajusta al tempo de la pista. Sin conexión habla la voz del teléfono.
-- `lib/voz/rivales.dart` lista a los rivales: qué voz usa cada uno y con qué tono.
+- `lib/voz/rivales.dart` lista a los rivales: qué voz usa cada uno y con qué tono. Su
+  avatar se dibuja con código en `lib/widgets/dibujo_rapero.dart`: un rival nuevo es una
+  clase más ahí.
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
   reloj: un compás de cuenta («3, 2, 1, ¡tiempo!») y uno por línea. El micrófono abre
   medio golpe antes y cierra medio golpe después. En libre lo cierra una pausa larga, y
