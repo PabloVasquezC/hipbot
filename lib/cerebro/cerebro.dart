@@ -196,10 +196,13 @@ class Cerebro {
         final intento = responder(otra, dicho)!;
         if (intento.rima != null) verso = intento;
       }
+      // Sin ninguna rima posible, el bot lo reconoce una sola vez y completa
+      // sus líneas rimando con esa.
+      if (verso.rima == null && versos.any((v) => v.rima == null)) {
+        verso = responder('rima', dicho)!;
+      }
       versos.add(verso);
       dicho.add(verso);
-      // Sin ninguna rima posible, el bot lo reconoce una sola vez.
-      if (verso.rima == null) break;
     }
     return Contestacion(versos, _pintar(lineas, versos));
   }

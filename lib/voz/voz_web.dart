@@ -45,6 +45,11 @@ class VozWeb implements Voz {
   var _oidoHasta = '';
   Timer? _silencio;
 
+  /// El fin del turno cuando lo marca el reloj.
+  Timer? _reloj;
+  var _cerrando = false;
+  var _hayPermiso = false;
+
   static JSFunction? get _reconocedor {
     for (final nombre in ['SpeechRecognition', 'webkitSpeechRecognition']) {
       final clase = globalContext[nombre];
@@ -122,11 +127,33 @@ class VozWeb implements Voz {
   }
 
   @override
-  Future<void> alCompas() async {
-    final audio = _audio, pista = _suena;
-    if (audio == null || pista == null || audio.state != 'running') return;
-    final van = (audio.currentTime - _inicio) / pista.compas;
-    await _esperar(_inicio + van.ceil() * pista.compas - audio.currentTime);
+  Future<void> contar(Rival rival, Pista pista) async {
+    final audio = _despertar();
+    final corte = _corte ??= Completer<void>();
+    Float32List? onda;
+    try {
+      onda = await _estudio.cuenta(rival, pista).timeout(esperaCuenta);
+    } catch (e) {
+      debugPrint('La cuenta va sin voz: $e');
+    }
+    if (corte.isCompleted) return;
+    final ahora = audio.currentTime;
+    var comienzo = ahora + adelanto;
+    if (_suena == pista && audio.state == 'running') {
+      final van = ((ahora + 0.03 - _inicio) / pista.compas).ceil();
+      comienzo = _inicio + van * pista.compas;
+    }
+    if (onda != null) {
+      final sonido = audio.createBuffer(1, onda.length, hzVoz)
+        ..copyToChannel(onda.toJS, 0);
+      // Si el compás está encima, se pierde solo el aire antes del «tres».
+      final desde = comienzo - adelanto;
+      _versos.add(
+        _conectar(sonido, 1)
+          ..start(max(desde, audio.currentTime), max(0, ahora - desde)),
+      );
+    }
+    await _esperar(comienzo - audio.currentTime);
   }
 
   /// Espera [segundos], o hasta que alguien mande callar.
@@ -233,15 +260,68 @@ class VozWeb implements Voz {
 
   // El oído
 
+  web.SpeechRecognition _nuevoOido() {
+    final idioma = web.window.navigator.language;
+    return _reconocedor!.callAsConstructor<web.SpeechRecognition>()
+      ..lang = idioma.startsWith('es') ? idioma : 'es-MX'
+      ..continuous = true
+      ..interimResults = true;
+  }
+
+  static Falla? _falla(String error) => switch (error) {
+    'no-speech' || 'aborted' => null,
+    'not-allowed' => Falla.permiso,
+    'audio-capture' => Falla.microfono,
+    _ => Falla.servicio,
+  };
+
+  /// El navegador pregunta al encender el micrófono: se enciende un momento
+  /// antes de la cuenta, para que la pregunta no se coma el turno.
+  @override
+  Future<void> prepararOido() async {
+    _estudio.despertar();
+    if (_hayPermiso) return;
+    final listo = Completer<void>();
+    void fallar(Falla falla) {
+      if (!listo.isCompleted) listo.completeError(FallaDeVoz(falla));
+    }
+
+    try {
+      final prueba = _nuevoOido();
+      prueba
+        ..onstart = ((web.Event _) {
+          _hayPermiso = true;
+          prueba.abort();
+        }).toJS
+        ..onerror = ((web.SpeechRecognitionErrorEvent e) {
+          final falla = _falla(e.error);
+          if (falla != null) fallar(falla);
+        }).toJS
+        // Hasta que no se apaga, el navegador no deja encender otro.
+        ..onend = ((web.Event _) {
+          if (!listo.isCompleted) listo.complete();
+        }).toJS
+        ..start();
+    } catch (e) {
+      debugPrint('No se pudo abrir el micrófono: $e');
+      fallar(Falla.servicio);
+    }
+    await listo.future;
+    _despertar();
+  }
+
   @override
   Future<String?> escuchar(
     void Function(String parcial) alOir, {
-    int lineas = 1,
+    Duration? durante,
   }) {
     _estudio.despertar();
     final verso = _verso = Completer<String?>();
     _oidoHasta = '';
-    _abrirOido(verso, alOir, lineas);
+    _cerrando = false;
+    _reloj?.cancel();
+    if (durante != null) _reloj = Timer(durante, cerrarVerso);
+    _abrirOido(verso, alOir, conReloj: durante != null);
     return verso.future;
   }
 
@@ -249,9 +329,9 @@ class VozWeb implements Voz {
   /// vuelve a encender hasta que el silencio cierre el turno.
   void _abrirOido(
     Completer<String?> verso,
-    void Function(String parcial) alOir,
-    int lineas,
-  ) {
+    void Function(String parcial) alOir, {
+    required bool conReloj,
+  }) {
     final antes = _oidoHasta;
 
     void alResultado(web.SpeechRecognitionEvent e) {
@@ -268,31 +348,30 @@ class VozWeb implements Voz {
           parcial = '$parcial $texto';
         }
       }
-      final nuevo = unirPartes([...firmes, parcial]);
+      var nuevo = unirPartes([...firmes, parcial]);
+      if (antes.isEmpty) nuevo = sinCuenta(nuevo);
       if (nuevo.isEmpty) return;
       _oidoHasta = antes.isEmpty ? nuevo : '$antes\n$nuevo';
       alOir(_oidoHasta);
+      if (conReloj || _cerrando) return;
       // Safari no siempre avisa que el verso terminó.
       _silencio?.cancel();
-      _silencio = Timer(pausaTras(_oidoHasta, lineas), cerrarVerso);
+      _silencio = Timer(pausaDeCierre, cerrarVerso);
     }
 
     void alFallar(web.SpeechRecognitionErrorEvent e) {
       if (_verso != verso) return;
       // Un silencio a mitad del turno no lo termina: decide el reloj.
-      if (e.error == 'no-speech' && _oidoHasta.isNotEmpty) return;
-      _terminar(switch (e.error) {
-        'no-speech' || 'aborted' => null,
-        'not-allowed' => Falla.permiso,
-        'audio-capture' => Falla.microfono,
-        _ => Falla.servicio,
-      });
+      if (e.error == 'no-speech' && (conReloj || _oidoHasta.isNotEmpty)) {
+        return;
+      }
+      _terminar(_falla(e.error));
     }
 
     void alEmpezar(web.Event _) {
       if (_verso != verso) return;
       _despertar();
-      if (_oidoHasta.isNotEmpty) return;
+      if (conReloj || _oidoHasta.isNotEmpty) return;
       // Safari a veces queda sordo sin avisar: no se le espera para siempre.
       _silencio?.cancel();
       _silencio = Timer(esperaSinVoz, cerrarVerso);
@@ -300,19 +379,14 @@ class VozWeb implements Voz {
 
     void alTerminar(web.Event _) {
       if (_verso != verso) return;
-      if (_oidoHasta.isNotEmpty && (_silencio?.isActive ?? false)) {
-        _abrirOido(verso, alOir, lineas);
-      } else {
-        _terminar();
-      }
+      final sigue =
+          conReloj || _oidoHasta.isNotEmpty && (_silencio?.isActive ?? false);
+      if (_cerrando || !sigue) return _terminar();
+      _abrirOido(verso, alOir, conReloj: conReloj);
     }
 
-    final idioma = web.window.navigator.language;
     try {
-      _oido = _reconocedor!.callAsConstructor<web.SpeechRecognition>()
-        ..lang = idioma.startsWith('es') ? idioma : 'es-MX'
-        ..continuous = true
-        ..interimResults = true
+      _oido = _nuevoOido()
         ..onstart = alEmpezar.toJS
         ..onresult = alResultado.toJS
         ..onerror = alFallar.toJS
@@ -326,6 +400,7 @@ class VozWeb implements Voz {
 
   void _terminar([Falla? falla]) {
     _silencio?.cancel();
+    _reloj?.cancel();
     final verso = _verso;
     if (verso == null) return;
     _verso = null;
@@ -340,9 +415,13 @@ class VozWeb implements Voz {
 
   @override
   void cerrarVerso() {
-    if (_verso == null) return;
+    if (_verso == null || _cerrando) return;
+    _cerrando = true;
+    _reloj?.cancel();
+    _silencio?.cancel();
+    // Al apagarse entrega las últimas palabras y avisa.
+    _silencio = Timer(esperaFinal, _terminar);
     _oido?.stop();
-    _terminar();
   }
 
   @override

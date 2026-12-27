@@ -84,8 +84,39 @@ List<String> partirVersos(String texto, {int? lineas}) {
   return [for (final (i, t) in trozos.indexed) ..._cortar(t, partes[i])];
 }
 
-/// Corta [texto] en [n] versos parejos, buscando que terminen en rima.
-List<String> _cortar(String texto, int n) {
+/// Separa en [lineas] versos lo que se rapeó hablando. Los renglones son
+/// pausas: a veces cierran un verso y a veces solo son para tomar aire.
+List<String> partirDictado(String texto, int lineas) {
+  final trozos = lineasDe(texto);
+  if (trozos.isEmpty) return const [];
+  final pausas = <int>{};
+  var van = 0;
+  for (final t in trozos) {
+    van += t.split(RegExp(r'\s+')).length;
+    pausas.add(van - 1);
+  }
+  return _cortar(trozos.join(' '), min(lineas, van), pausas);
+}
+
+/// Cuántos versos se rapearon en formato libre. Con la pista cada uno ocupa un
+/// compás, así que cuenta los [compases] que pasaron entre la primera y la
+/// última palabra; sin pista es null y quedan las pausas y las sílabas.
+int contarVersos(String texto, double? compases) {
+  final trozos = lineasDe(texto);
+  final silabas = trozos.fold(0, (n, t) => n + metrica(t));
+  // Entre la rima de un verso y el comienzo del otro hay un respiro.
+  final porTiempo = compases == null ? 0 : (compases + 0.35).round();
+  final cuenta = [
+    porTiempo,
+    trozos.length,
+    (silabas / _versoLargo).ceil(),
+  ].reduce(max);
+  return max(1, min(cuenta, silabas ~/ _versoCorto));
+}
+
+/// Corta [texto] en [n] versos parejos, buscando que terminen en rima o en una
+/// de las [pausas], que son lugares de palabras.
+List<String> _cortar(String texto, int n, [Set<int> pausas = const {}]) {
   final ps = texto.split(RegExp(r'\s+'));
   if (n == 1 || ps.length < n) return [texto];
 
@@ -112,6 +143,7 @@ List<String> _cortar(String texto, int n) {
   double cierre(int i) {
     var puntos = 0.0;
     if (RegExp(r'[,.;:!?]$').hasMatch(ps[i])) puntos += 12;
+    if (pausas.contains(i)) puntos += 14;
     final clave = claves[i];
     if (clave == null) return puntos - 25;
     for (var j = 0; j < ps.length; j++) {
