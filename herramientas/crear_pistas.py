@@ -183,11 +183,7 @@ def teclas(midis, dura, brillo=1.3):
     for m in midis:
         f = nota(m)
         campanita = 0.35 * np.exp(-t * 9) * np.sin(2 * np.pi * 7 * f * t)
-        x += np.sin(
-            2 * np.pi * f * t
-            + brillo * np.exp(-t * 4) * np.sin(2 * np.pi * f * t)
-            + campanita
-        )
+        x += np.sin(2 * np.pi * f * t + brillo * np.exp(-t * 4) * np.sin(2 * np.pi * f * t) + campanita)
     x = filtrar(x * np.exp(-t * 1.3) * borde(t, 0.004, 0.08), hasta=2600)
     vaiven = 0.25 * np.sin(2 * np.pi * 4.3 * t)
     return np.array([x * (1 - vaiven), x * (1 + vaiven)])
@@ -202,11 +198,7 @@ def piano(midi, dura):
         for k in range(1, 11):
             f = nota(midi) * (1 + corre) * k * np.sqrt(1 + 0.0004 * k * k)
             if f < HZ / 2.2:
-                x += (
-                    np.sin(2 * np.pi * f * t + k)
-                    / k**1.3
-                    * np.exp(-t * (1.4 + 0.7 * k))
-                )
+                x += np.sin(2 * np.pi * f * t + k) / k**1.3 * np.exp(-t * (1.4 + 0.7 * k))
         lados.append(x)
     martillo = filtrar(azar.standard_normal(len(t)), 400, 3000) * np.exp(-t * 150)
     return (np.array(lados) + 0.12 * martillo) * borde(t, 0.002, 0.06)
@@ -350,14 +342,10 @@ def boombap():
     empezar(90, 0.17, 90)
     # La menor. Ocho compases de armonía: la segunda vuelta resuelve distinto.
     armonia = [
-        (33, (57, 60, 64, 67)),
-        (33, (57, 60, 64, 66)),
-        (29, (57, 60, 64, 65)),
-        (28, (56, 59, 62, 64)),
-        (38, (57, 60, 62, 65)),
-        (31, (55, 59, 62, 65)),
-        (36, (55, 59, 60, 64)),
-        (28, (56, 59, 62, 65)),
+        (33, (57, 60, 64, 67)), (33, (57, 60, 64, 66)),
+        (29, (57, 60, 64, 65)), (28, (56, 59, 62, 64)),
+        (38, (57, 60, 62, 65)), (31, (55, 59, 62, 65)),
+        (36, (55, 59, 60, 64)), (28, (56, 59, 62, 65)),
     ]
     frase = {
         0: [(0, 76), (3, 72), (6, 69), (10, 71), (12, 72)],
@@ -378,24 +366,11 @@ def boombap():
             if c == 11 and s > 0:
                 break
             abierto = s == 14 and c % 4 == 1
-            poner(
-                bateria,
-                platillo(16 if abierto else 55),
-                c,
-                s,
-                (0.2 if s % 4 else 0.28) * mano(),
-                0.25,
-            )
+            poner(bateria, platillo(16 if abierto else 55), c, s, (0.2 if s % 4 else 0.28) * mano(), 0.25)
         if parte in (1, 3):
             for s in range(1, 16, 2):
                 poner(bateria, sacudidor(), c, s, 0.16 * mano(), -0.4)
-        linea = [
-            (0, raiz, 0.55),
-            (3, raiz, 0.2),
-            (7, raiz + 7, 0.28),
-            (10, raiz + 12, 0.3),
-            (14, raiz + 10, 0.22),
-        ]
+        linea = [(0, raiz, 0.55), (3, raiz, 0.2), (7, raiz + 7, 0.28), (10, raiz + 12, 0.3), (14, raiz + 10, 0.22)]
         for s, m, dura in linea if c != 11 else linea[:1]:
             poner(graves, bajo(m, dura), c, s, 0.5 * mano())
         # El piano, cortado como si viniera de un disco.
@@ -406,33 +381,14 @@ def boombap():
             for s, m in frase[c % 4]:
                 poner(musica, piano(m, 0.7), c, s, 0.17 * mano(), 0.3)
         else:
-            for s, m, dura in (
-                (0, acorde[3] + 12, 0.9),
-                (8, acorde[2] + 12, 0.5),
-                (12, acorde[1] + 12, 0.5),
-            ):
+            for s, m, dura in ((0, acorde[3] + 12, 0.9), (8, acorde[2] + 12, 0.5), (12, acorde[1] + 12, 0.5)):
                 poner(musica, flauta(m, dura), c, s, 0.2, 0.2)
         if parte >= 2:
             poner(musica, cuerdas(acorde[1:], 4 * NEGRA), c, 0, 0.075)
         if parte == 3:
             for s in (4, 12):
-                poner(
-                    musica,
-                    vientos((acorde[0] + 12, acorde[2] + 12), 0.2),
-                    c,
-                    s + 2,
-                    0.06,
-                )
-    for c, s, sube in (
-        (3, 12, 1),
-        (3, 13, 0),
-        (3, 14, 1),
-        (7, 8, 1),
-        (7, 10, 0),
-        (7, 11, 1),
-        (15, 6, 1),
-        (15, 7, 0),
-    ):
+                poner(musica, vientos((acorde[0] + 12, acorde[2] + 12), 0.2), c, s + 2, 0.06)
+    for c, s, sube in ((3, 12, 1), (3, 13, 0), (3, 14, 1), (7, 8, 1), (7, 10, 0), (7, 11, 1), (15, 6, 1), (15, 7, 0)):
         poner(bateria, rasguido(sube), c, s, 0.3, -0.35)
     for c in (0, 12):
         poner(bateria, plato(), c, 0, 0.22, -0.2)
@@ -443,16 +399,7 @@ def trap():
     # Se siente a 140: cada compás de rap trae dos de trap.
     empezar(70, 0, 140)
     raices = [37, 33, 40, 32, 37, 33, 30, 32]
-    acordes = [
-        (61, 64, 68),
-        (61, 64, 69),
-        (59, 64, 68),
-        (60, 63, 68),
-        (61, 64, 68),
-        (61, 64, 69),
-        (61, 66, 69),
-        (60, 63, 66),
-    ]
+    acordes = [(61, 64, 68), (61, 64, 69), (59, 64, 68), (60, 63, 68), (61, 64, 68), (61, 64, 69), (61, 66, 69), (60, 63, 66)]
     frases = [
         [(0, 85), (1.5, 80), (3, 76), (6, 78), (8, 80), (11, 76), (14, 75)],
         [(0, 81), (1.5, 80), (3, 76), (6, 73), (8, 76), (11, 73)],
@@ -479,60 +426,29 @@ def trap():
             poner(bateria, aro(), c, 7, 0.2, -0.5)
             poner(bateria, aro(), c, 15, 0.16, 0.5)
         # Los redobles de platillo cambian en cada compás.
-        rapido = {0: (6, 8, 6), 1: (14, 16, 8), 2: (10, 12, 8), 3: (2, 4, 6)}[
-            (c + parte) % 4
-        ]
+        rapido = {0: (6, 8, 6), 1: (14, 16, 8), 2: (10, 12, 8), 3: (2, 4, 6)}[(c + parte) % 4]
         for s in range(16):
             if c == 11 and s > 1:
                 break
             if rapido[0] <= s < rapido[1]:
                 continue
-            poner(
-                bateria,
-                platillo(70, 8000),
-                c,
-                s,
-                (0.26 if s % 4 == 0 else 0.17) * mano(),
-                0.2,
-            )
+            poner(bateria, platillo(70, 8000), c, s, (0.26 if s % 4 == 0 else 0.17) * mano(), 0.2)
         if c != 11:
             desde, hasta, veces = rapido
             for i in range(veces):
                 s = desde + i * (hasta - desde) / veces
-                poner(
-                    bateria, platillo(95, 8000), c, s, 0.1 + 0.015 * i, -0.4 + 0.1 * i
-                )
+                poner(bateria, platillo(95, 8000), c, s, 0.1 + 0.015 * i, -0.4 + 0.1 * i)
         if c % 4 == 2:
             poner(bateria, platillo(9, 6500), c, 14, 0.18, -0.3)
         if parte != 2:
             for s, m in frases[c % 4]:
-                poner(
-                    musica,
-                    campana(m - (12 if parte == 3 and s >= 8 else 0)),
-                    c,
-                    s,
-                    0.13 * mano(),
-                    0.15,
-                )
+                poner(musica, campana(m - (12 if parte == 3 and s >= 8 else 0)), c, s, 0.13 * mano(), 0.15)
         else:
             for i, s in enumerate(range(0, 16, 2)):
-                poner(
-                    musica,
-                    guitarra((acorde * 3)[i] + 12 * (i % 3 == 2), 0.9),
-                    c,
-                    s,
-                    0.2,
-                    -0.35,
-                )
+                poner(musica, guitarra((acorde * 3)[i] + 12 * (i % 3 == 2), 0.9), c, s, 0.2, -0.35)
         poner(musica, coro(acorde, 4 * NEGRA), c, 0, 0.11 if parte else 0.07)
         if parte in (1, 3):
-            poner(
-                musica,
-                cuerdas((acorde[0] - 12, acorde[2]), 4 * NEGRA, 1200, 0.3),
-                c,
-                0,
-                0.09,
-            )
+            poner(musica, cuerdas((acorde[0] - 12, acorde[2]), 4 * NEGRA, 1200, 0.3), c, 0, 0.09)
     # El ruido que sube y anuncia la parte siguiente.
     t = tiempo(4 * NEGRA)
     sube = filtrar(azar.standard_normal(len(t)), 2500, 9000) * (t / t[-1]) ** 3
@@ -546,14 +462,10 @@ def trap():
 def lofi():
     empezar(80, 0.24, 80)
     armonia = [
-        (38, (57, 60, 64, 65)),
-        (31, (53, 59, 62, 64)),
-        (36, (55, 59, 62, 64)),
-        (33, (55, 61, 64, 70)),
-        (38, (57, 60, 62, 65)),
-        (31, (53, 57, 59, 64)),
-        (40, (55, 59, 62, 64)),
-        (33, (55, 61, 64, 70)),
+        (38, (57, 60, 64, 65)), (31, (53, 59, 62, 64)),
+        (36, (55, 59, 62, 64)), (33, (55, 61, 64, 70)),
+        (38, (57, 60, 62, 65)), (31, (53, 57, 59, 64)),
+        (40, (55, 59, 62, 64)), (33, (55, 61, 64, 70)),
     ]
     frases = {
         0: [(2, 77, 0.35), (4, 76, 0.35), (7, 72, 0.7), (12, 69, 0.5)],
@@ -561,7 +473,6 @@ def lofi():
         2: [(0, 74, 0.5), (4, 71, 0.35), (7, 67, 0.7), (13, 69, 0.3)],
         3: [(2, 70, 0.35), (4, 73, 0.35), (7, 76, 0.5), (11, 79, 0.8)],
     }
-
     def bombo_suave():
         return filtrar(bombo(50, 10, 0.2), hasta=1100)
 
@@ -576,24 +487,12 @@ def lofi():
             bombos, cajas = (0,), [4]
         ritmo(c, bombos, cajas, bombo_suave, caja_suave, 0.68)
         for s in range(0, 16, 2):
-            poner(
-                bateria,
-                platillo(75, 6000),
-                c,
-                s,
-                (0.09 if s % 4 else 0.15) * mano(),
-                0.3,
-            )
+            poner(bateria, platillo(75, 6000), c, s, (0.09 if s % 4 else 0.15) * mano(), 0.3)
         if parte in (1, 3):
             for s in (3, 7, 11, 15):
                 poner(bateria, sacudidor(), c, s, 0.13 * mano(), -0.5)
             poner(bateria, aro(), c, 6, 0.09, 0.45)
-        for s, m, dura in (
-            (0, raiz, 1.0),
-            (7, raiz + 7, 0.3),
-            (10, raiz + 12, 0.45),
-            (14, raiz + 11, 0.25),
-        ):
+        for s, m, dura in ((0, raiz, 1.0), (7, raiz + 7, 0.3), (10, raiz + 12, 0.45), (14, raiz + 11, 0.25)):
             poner(graves, bajo(m, dura, 0.15), c, s, 0.46 * mano())
         poner(musica, teclas(acorde, 1.5), c, 0, 0.12)
         poner(musica, teclas(acorde[1:], 0.8), c, 7 if c % 2 else 9, 0.1)
@@ -634,84 +533,31 @@ def vieja_escuela():
         ritmo(c, bombos, cajas, bombo, lambda: caja(205, 14, 8000), 0.7)
         for s in range(0, 16, 2):
             abierto = s == (6 if c % 2 else 14)
-            poner(
-                bateria,
-                platillo(15 if abierto else 55),
-                c,
-                s,
-                (0.18 if s % 4 else 0.26) * mano(),
-                0.3,
-            )
+            poner(bateria, platillo(15 if abierto else 55), c, s, (0.18 if s % 4 else 0.26) * mano(), 0.3)
         if parte >= 1:
-            for s, tono, seca in (
-                (0, 210, 1),
-                (3, 290, 0),
-                (4, 210, 1),
-                (6, 290, 0),
-                (8, 210, 1),
-                (10, 195, 0),
-                (11, 195, 0),
-                (14, 290, 0),
-            ):
+            for s, tono, seca in ((0, 210, 1), (3, 290, 0), (4, 210, 1), (6, 290, 0), (8, 210, 1), (10, 195, 0), (11, 195, 0), (14, 290, 0)):
                 poner(bateria, conga(tono, seca), c, s, 0.17 * mano(), -0.45)
         linea = [
             [(0, 0), (2, 0), (3, 12), (6, 10), (8, 0), (10, 7), (11, 10), (14, 12)],
-            [
-                (0, 0),
-                (3, 0),
-                (4, 12),
-                (7, 7),
-                (8, 10),
-                (10, 0),
-                (12, 3),
-                (13, 5),
-                (14, 6),
-                (15, 7),
-            ],
+            [(0, 0), (3, 0), (4, 12), (7, 7), (8, 10), (10, 0), (12, 3), (13, 5), (14, 6), (15, 7)],
         ][c % 2]
         for s, salto in linea:
             poner(graves, bajo(raiz + salto, 0.15, 0.8), c, s, 0.45 * mano())
         if parte != 1:
-            for s, m in (
-                (1, 12),
-                (3, 15),
-                (5, 12),
-                (6, 19),
-                (9, 12),
-                (11, 22),
-                (13, 19),
-                (14, 15),
-            ):
+            for s, m in ((1, 12), (3, 15), (5, 12), (6, 19), (9, 12), (11, 22), (13, 19), (14, 15)):
                 poner(musica, clavinete(raiz + m), c, s, 0.17 * mano(), 0.4)
         acorde = (raiz + 24, raiz + 28, raiz + 31, raiz + 34)
         if parte in (1, 3):
-            golpe = (
-                ((0, 0.14), (3, 0.14), (10, 0.35))
-                if c % 2 == 0
-                else ((6, 0.14), (8, 0.3), (14, 0.2))
-            )
+            golpe = ((0, 0.14), (3, 0.14), (10, 0.35)) if c % 2 == 0 else ((6, 0.14), (8, 0.3), (14, 0.2))
             for s, dura in golpe:
                 poner(musica, vientos(acorde, dura), c, s, 0.075)
         if parte == 2:
             poner(musica, teclas(acorde, 1.0), c, 0, 0.09)
             poner(musica, teclas(acorde, 0.3), c, 6, 0.08)
-            melodia = [
-                [(0, 76), (3, 79), (6, 81), (8, 82), (10, 81), (12, 79)],
-                [(0, 76), (4, 74), (7, 71), (10, 74)],
-            ][c % 2]
+            melodia = [[(0, 76), (3, 79), (6, 81), (8, 82), (10, 81), (12, 79)], [(0, 76), (4, 74), (7, 71), (10, 74)]][c % 2]
             for s, m in melodia:
                 poner(musica, flauta(m, 0.25), c, s, 0.2, 0.2)
-    for c, s, sube in (
-        (3, 10, 1),
-        (3, 12, 0),
-        (3, 13, 1),
-        (3, 14, 0),
-        (3, 15, 1),
-        (11, 8, 1),
-        (11, 10, 0),
-        (11, 12, 1),
-        (11, 14, 1),
-    ):
+    for c, s, sube in ((3, 10, 1), (3, 12, 0), (3, 13, 1), (3, 14, 0), (3, 15, 1), (11, 8, 1), (11, 10, 0), (11, 12, 1), (11, 14, 1)):
         poner(bateria, rasguido(sube), c, s, 0.32, 0.35)
     for c in (0, 4, 12):
         poner(bateria, plato(), c, 0, 0.2, -0.3)
@@ -722,25 +568,11 @@ def drill():
     # Se siente a 142, con el bajo que resbala y la caja corrida.
     empezar(71, 0, 142)
     raices = [36, 36, 32, 31, 36, 39, 32, 35]
-    acordes = [
-        (60, 63, 67),
-        (60, 63, 68),
-        (60, 63, 68),
-        (59, 62, 67),
-        (60, 63, 67),
-        (58, 63, 67),
-        (56, 60, 65),
-        (59, 62, 65),
-    ]
+    acordes = [(60, 63, 67), (60, 63, 68), (60, 63, 68), (59, 62, 67), (60, 63, 67), (58, 63, 67), (56, 60, 65), (59, 62, 65)]
     for c in range(COMPASES):
         parte, raiz, acorde = c // 4, raices[c % 8], acordes[c % 8]
         bajos = [
-            [
-                (0, 0.55, None),
-                (3, 0.5, raiz + 12),
-                (7, 0.4, None),
-                (10, 0.75, raiz - 5),
-            ],
+            [(0, 0.55, None), (3, 0.5, raiz + 12), (7, 0.4, None), (10, 0.75, raiz - 5)],
             [(0, 0.8, raiz + 7), (6, 0.35, None), (8, 0.5, None), (11, 0.7, raiz + 12)],
         ][c % 2]
         for s, dura, hacia in bajos if c != 7 else bajos[:2]:
@@ -754,19 +586,10 @@ def drill():
             poner(bateria, caja(230, 24, 9500), c, 15, 0.35)
         # El platillo a contratiempo, de a tres, que hace al drill.
         for s in (0, 1.5, 3, 4, 5.5, 7, 8, 9.5, 11, 12, 13.5, 15):
-            poner(
-                bateria,
-                platillo(65, 8000),
-                c,
-                s,
-                (0.26 if s % 4 == 0 else 0.18) * mano(),
-                0.25,
-            )
+            poner(bateria, platillo(65, 8000), c, s, (0.26 if s % 4 == 0 else 0.18) * mano(), 0.25)
         if c % 2:
             for i in range(5):
-                poner(
-                    bateria, platillo(95, 8000), c, 14 + i * 0.4, 0.1 + 0.02 * i, -0.4
-                )
+                poner(bateria, platillo(95, 8000), c, 14 + i * 0.4, 0.1 + 0.02 * i, -0.4)
         for s in (2.5, 6, 10.5) if parte >= 1 else (6,):
             poner(bateria, aro(), c, s, 0.15 * mano(), -0.5)
         # El piano oscuro, que da vueltas sobre el acorde.
@@ -776,24 +599,14 @@ def drill():
                 m = acorde[vueltas[(i + c) % 8]] + (12 if i in (2, 6) else 0)
                 poner(musica, piano(m, 1.0), c, s, 0.26 * mano(), -0.25 + 0.07 * i)
         else:
-            for s, m, dura in (
-                (0, acorde[2] + 12, 1.1),
-                (6, acorde[1] + 12, 0.4),
-                (8, acorde[0] + 12, 1.2),
-            ):
+            for s, m, dura in ((0, acorde[2] + 12, 1.1), (6, acorde[1] + 12, 0.4), (8, acorde[0] + 12, 1.2)):
                 poner(musica, cuerdas((m, m - 12), dura, 2600, 0.05), c, s, 0.13)
         poner(musica, coro(acorde, 4 * NEGRA), c, 0, 0.12)
         if parte in (1, 3):
             for s, m in ((4, acorde[2] + 12), (12, acorde[1] + 12)):
                 poner(musica, campana(m + 12), c, s, 0.08, 0.5)
         if parte == 3:
-            poner(
-                musica,
-                cuerdas((acorde[0] - 12, acorde[1], acorde[2]), 4 * NEGRA, 1500, 0.2),
-                c,
-                0,
-                0.08,
-            )
+            poner(musica, cuerdas((acorde[0] - 12, acorde[1], acorde[2]), 4 * NEGRA, 1500, 0.2), c, 0, 0.08)
     for c in (0, 8):
         poner(bateria, plato(), c, 0, 0.22, 0.2)
     return bateria + graves + respirar(sala(musica, 2.0, 0.5), 0.35)
@@ -803,14 +616,10 @@ def latina():
     empezar(94, 0.06, 94)
     # Mi frigio, con guitarra de nailon y percusión de mano.
     armonia = [
-        (40, (52, 59, 64, 67, 71)),
-        (45, (45, 57, 60, 64, 69)),
-        (41, (53, 57, 60, 65, 69)),
-        (40, (52, 56, 59, 64, 68)),
-        (45, (45, 57, 60, 64, 69)),
-        (43, (43, 55, 59, 62, 67)),
-        (41, (53, 57, 60, 65, 72)),
-        (40, (52, 56, 59, 65, 68)),
+        (40, (52, 59, 64, 67, 71)), (45, (45, 57, 60, 64, 69)),
+        (41, (53, 57, 60, 65, 69)), (40, (52, 56, 59, 64, 68)),
+        (45, (45, 57, 60, 64, 69)), (43, (43, 55, 59, 62, 67)),
+        (41, (53, 57, 60, 65, 72)), (40, (52, 56, 59, 65, 68)),
     ]
     frases = {
         0: [(0, 76, 0.5), (3, 77, 0.3), (6, 76, 0.3), (8, 74, 0.3), (10, 72, 0.7)],
@@ -829,44 +638,13 @@ def latina():
         ritmo(c, bombos, cajas, bombo, lambda: caja(200, 17, 7000), 0.68)
         if c != 11:
             for s in range(0, 16, 2):
-                poner(
-                    bateria, platillo(60), c, s, (0.15 if s % 4 else 0.22) * mano(), 0.3
-                )
+                poner(bateria, platillo(60), c, s, (0.15 if s % 4 else 0.22) * mano(), 0.3)
         for s in range(16):
-            poner(
-                bateria, sacudidor(), c, s, (0.2 if s % 4 == 2 else 0.1) * mano(), -0.5
-            )
-        for s, tono, seca in (
-            (2, 240, 1),
-            (3, 330, 0),
-            (6, 330, 1),
-            (7, 240, 1),
-            (10, 240, 0),
-            (11, 240, 0),
-            (14, 330, 0),
-            (15, 330, 1),
-        ):
-            poner(
-                bateria,
-                conga(tono, seca),
-                c,
-                s,
-                (0.26 if parte else 0.18) * mano(),
-                0.45,
-            )
-        for s, m, dura in (
-            (0, raiz, 0.45),
-            (6, raiz + 7, 0.3),
-            (10, raiz + 12, 0.35),
-            (14, raiz + 7, 0.25),
-        ):
-            poner(
-                graves,
-                bajo(m - (12 if raiz > 43 else 0), dura, 0.3),
-                c,
-                s,
-                0.5 * mano(),
-            )
+            poner(bateria, sacudidor(), c, s, (0.2 if s % 4 == 2 else 0.1) * mano(), -0.5)
+        for s, tono, seca in ((2, 240, 1), (3, 330, 0), (6, 330, 1), (7, 240, 1), (10, 240, 0), (11, 240, 0), (14, 330, 0), (15, 330, 1)):
+            poner(bateria, conga(tono, seca), c, s, (0.26 if parte else 0.18) * mano(), 0.45)
+        for s, m, dura in ((0, raiz, 0.45), (6, raiz + 7, 0.3), (10, raiz + 12, 0.35), (14, raiz + 7, 0.25)):
+            poner(graves, bajo(m - (12 if raiz > 43 else 0), dura, 0.3), c, s, 0.5 * mano())
         # El arpegio va cambiando de dibujo.
         dibujo = [(0, 2, 3, 4, 3, 2, 3, 1), (0, 3, 4, 2, 4, 3, 2, 3)][parte % 2]
         for i, cuerda in enumerate(dibujo):
@@ -904,13 +682,7 @@ for crear in todas:
     # FLAC no pierde ni agrega muestras: el bucle calza justo.
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(HZ), "-ac", "2"]
-        + [
-            "-i",
-            "-",
-            "-compression_level",
-            "12",
-            str(destino / f"{crear.__name__}.flac"),
-        ],
+        + ["-i", "-", "-compression_level", "12", str(destino / f"{crear.__name__}.flac")],
         input=muestras,
         check=True,
     )
