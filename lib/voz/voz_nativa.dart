@@ -157,24 +157,40 @@ class VozNativa implements Voz {
   // La voz del rival
 
   @override
-  Future<void> rapear(
-    List<String> versos,
+  void adelantar(List<String> versos, Rival rival) =>
+      _estudio.adelantar(versos, rival);
+
+  @override
+  Future<Pulso> rapear(
+    Future<String?> Function(int i) verso,
     Rival rival,
     Pista pista, {
-    void Function()? alEmpezar,
+    double faltan = 0,
+    void Function(Pulso pulso)? alEmpezar,
   }) async {
     final corte = _corte ??= Completer<void>();
+    final reloj = Stopwatch()..start();
+    var comienzo = 0.0;
+    double ahora() => reloj.elapsedMicroseconds / 1e6;
+    // Los plugins no encadenan sonidos sin cortes: espera a tenerlos todos.
+    final versos = <String>[];
+    while (true) {
+      final texto = await Future.any([
+        verso(versos.length),
+        corte.future.then((_) => null),
+      ]);
+      if (corte.isCompleted) return () => -1.0;
+      if (texto == null) break;
+      versos.add(texto);
+      adelantar(versos, rival);
+    }
+    final fin = versos.length * pista.compas;
     try {
       await (_sonidoListo ??= _prepararSonido());
-      for (final verso in versos) {
-        unawaited(_estudio.adelantar(verso, rival));
-      }
-      final todo = Float32List(
-        ((versos.length * pista.compas + adelanto + 0.7) * hzVoz).ceil(),
-      );
-      for (final (i, verso) in versos.indexed) {
-        final onda = await _estudio.grabar(verso, rival, pista);
-        if (corte.isCompleted) return;
+      final todo = Float32List(((fin + adelanto + 0.7) * hzVoz).ceil());
+      for (final (i, texto) in versos.indexed) {
+        final onda = await _estudio.grabar(texto, rival, pista);
+        if (corte.isCompleted) return () => -1.0;
         final desde = (i * pista.compas * hzVoz).round();
         for (var j = 0; j < onda.length && desde + j < todo.length; j++) {
           todo[desde + j] += onda[j];
@@ -183,19 +199,26 @@ class VozNativa implements Voz {
       await _cantante.setSource(
         BytesSource(enWav(todo), mimeType: 'audio/wav'),
       );
-      if (corte.isCompleted) return;
+      if (corte.isCompleted) return () => -1.0;
       var espera = _suena == pista ? await _faltan() - adelanto : 0.0;
-      if (espera < 0) espera += pista.compas;
+      while (espera < 0 || ahora() + espera + adelanto < faltan - 0.3) {
+        espera += pista.compas;
+      }
+      comienzo = ahora() + espera + adelanto;
       await _esperar(espera);
-      if (corte.isCompleted) return;
+      if (corte.isCompleted) return () => -1.0;
       await _cantante.resume();
-      alEmpezar?.call();
-      await _esperar(adelanto + versos.length * pista.compas - relevo);
+      alEmpezar?.call(() => ahora() - comienzo);
+      await _esperar(adelanto + fin - relevo);
+      return () => ahora() - comienzo - fin;
     } catch (e) {
       debugPrint('El rival no pudo rapear: $e');
-      if (corte.isCompleted) return;
-      alEmpezar?.call();
+      if (corte.isCompleted) return () => -1.0;
+      alEmpezar?.call(() => ahora() - comienzo);
       await decir(versos.join('. '));
+      comienzo = ahora();
+      if (_suena == pista) comienzo += await _faltan();
+      return () => ahora() - comienzo;
     }
   }
 
@@ -267,6 +290,7 @@ class VozNativa implements Voz {
   Future<String?> escuchar(
     void Function(String parcial) alOir, {
     required bool conReloj,
+    String recien = '',
     void Function()? alAbrir,
   }) async {
     final verso = _verso = Completer<String?>();
@@ -290,7 +314,7 @@ class VozNativa implements Voz {
             _crudo = antes.isEmpty ? nuevo : '$antes\n$nuevo';
             final previo = _antes;
             if (previo == null) return;
-            _oidoHasta = sinCuenta(_crudo, previo);
+            _oidoHasta = sinCuenta(_crudo, previo, recien);
             if (_oidoHasta.isEmpty) return;
             alOir(_oidoHasta);
             if (_conReloj || _cerrando) return;

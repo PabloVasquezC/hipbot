@@ -95,7 +95,68 @@ List<String> partirDictado(String texto, int lineas) {
     van += t.split(RegExp(r'\s+')).length;
     pausas.add(van - 1);
   }
-  return _cortar(trozos.join(' '), min(lineas, van), pausas);
+  return _cortar(trozos.join(' '), min(lineas, van), pausas: pausas);
+}
+
+/// Lo que demora el micrófono en entregar una palabra ya dicha, en compases. Se
+/// mide con la primera del turno, que suele decirse apenas empieza.
+double _atraso(List<double> llegadas) =>
+    llegadas.isEmpty ? 0.2 : (llegadas.first - 0.13).clamp(0.05, 0.45);
+
+/// Separa lo rapeado sobre la pista en [lineas] versos, uno por compás.
+///
+/// [llegadas] dice en qué compás del turno se oyó cada palabra. Las líneas que
+/// ya se contestaron vienen en [fijas] y no se vuelven a repartir. Si el usuario
+/// todavía rapea, [ahora] es el compás en que va y lo que siga a la última línea
+/// queda afuera.
+List<String> partirATiempo(
+  String texto,
+  List<double> llegadas,
+  int lineas, {
+  List<String> fijas = const [],
+  double? ahora,
+}) {
+  final ps = [for (final l in lineasDe(texto)) ...l.split(RegExp(r'\s+'))];
+  // El reconocimiento corrige palabras: se busca dónde quedó cada línea fija.
+  var desde = 0;
+  final salida = <String>[];
+  for (final fija in fijas) {
+    final suyas = fija.split(' ');
+    var hasta = desde + suyas.length;
+    for (final salto in const [0, -1, 1, -2, 2, -3, 3]) {
+      final i = hasta + salto;
+      if (i > desde && i <= ps.length && ps[i - 1] == suyas.last) {
+        hasta = i;
+        break;
+      }
+    }
+    hasta = min(hasta, ps.length);
+    // Si la última versión ya no la trae, vale lo que se contestó.
+    salida.add(hasta > desde ? ps.sublist(desde, hasta).join(' ') : fija);
+    desde = hasta;
+  }
+  final atraso = _atraso(llegadas);
+  final resto = ps.sublist(desde);
+  final faltan = min(lineas - fijas.length, resto.length);
+  if (faltan < 1) return salida;
+  double llega(int i) => i < llegadas.length
+      ? llegadas[i]
+      : llegadas.isEmpty
+      ? lineas.toDouble()
+      : llegadas.last;
+  return [
+    ...salida,
+    ..._cortar(
+      resto.join(' '),
+      faltan,
+      abierto: ahora != null,
+      desfase: (palabra, verso) {
+        final i = desde + palabra;
+        final siguiente = i < ps.length ? llega(i) : ahora ?? lineas + atraso;
+        return (llega(i - 1) + siguiente) / 2 - atraso - (fijas.length + verso);
+      },
+    ),
+  ];
 }
 
 /// Cuántos versos se rapearon en formato libre. Con la pista cada uno ocupa un
@@ -116,9 +177,19 @@ int contarVersos(String texto, double? compases) {
 
 /// Corta [texto] en [n] versos parejos, buscando que terminen en rima o en una
 /// de las [pausas], que son lugares de palabras.
-List<String> _cortar(String texto, int n, [Set<int> pausas = const {}]) {
+///
+/// [desfase] dice a cuántos compases de su lugar queda el corte número `verso`
+/// si va tras esa cantidad de palabras. Un texto [abierto] puede dejar palabras
+/// afuera: son del verso que sigue.
+List<String> _cortar(
+  String texto,
+  int n, {
+  Set<int> pausas = const {},
+  bool abierto = false,
+  double Function(int palabra, int verso)? desfase,
+}) {
   final ps = texto.split(RegExp(r'\s+'));
-  if (n == 1 || ps.length < n) return [texto];
+  if (n == 1 && !abierto || ps.length < n) return [texto];
 
   // Las sílabas que van hasta cada palabra.
   final hasta = [0];
@@ -172,7 +243,13 @@ List<String> _cortar(String texto, int n, [Set<int> pausas = const {}]) {
     for (var j = k; j <= ps.length; j++) {
       for (var i = k - 1; i < j; i++) {
         final desvio = hasta[j] - hasta[i] - ideal;
-        final puntos = mejor[i] - desvio * desvio + cierres[j - 1];
+        var puntos = mejor[i] + cierres[j - 1];
+        if (desfase == null) {
+          puntos -= desvio * desvio;
+        } else {
+          final d = desfase(j, k);
+          puntos -= 60 * d * d + (abierto ? 0 : 0.6 * desvio * desvio);
+        }
         if (puntos <= nuevo[j]) continue;
         nuevo[j] = puntos;
         desde[j] = i;
@@ -183,6 +260,11 @@ List<String> _cortar(String texto, int n, [Set<int> pausas = const {}]) {
   }
   final versos = <String>[];
   var fin = ps.length;
+  if (abierto) {
+    for (var j = n; j < ps.length; j++) {
+      if (mejor[j] > mejor[fin]) fin = j;
+    }
+  }
   for (final desde in cortes.reversed) {
     versos.add(ps.sublist(desde[fin], fin).join(' '));
     fin = desde[fin];
@@ -213,4 +295,30 @@ List<int> esquema(List<String> finales, int largo) {
   }
 
   return [for (var i = 0; i < largo; i++) destino(min(i, n - 1))];
+}
+
+/// A qué línea le rima el verso que sigue a [previos], cuando el usuario todavía
+/// rapea y solo se conocen los [finales] de sus primeras líneas. [previos] son
+/// los destinos de los versos que ya se eligieron, y [largo] cuántos serán.
+///
+/// Copia su esquema como [esquema], pero no puede cambiar lo ya elegido: a un
+/// verso que quedó sin pareja se la da el siguiente que esté libre.
+int destinoEnVivo(List<String> finales, List<int> previos, int largo) {
+  final i = min(previos.length, finales.length - 1);
+  bool riman(int a, int b) =>
+      finales[a] == finales[b] || tipoDeRima(finales[a], finales[b]) != null;
+  for (var j = 0; j < finales.length; j++) {
+    if (j != i && riman(i, j)) return i;
+  }
+  for (var v = previos.length - 1; v >= 0; v--) {
+    final suya = previos[v];
+    final conPareja = [
+      for (var w = 0; w < previos.length; w++)
+        if (w != v) previos[w],
+      for (var k = previos.length; k < finales.length; k++) k,
+    ].any((d) => d == suya || riman(d, suya));
+    if (!conPareja) return suya;
+  }
+  final cierra = previos.isNotEmpty && previos.length == largo - 1;
+  return cierra ? previos.last : i;
 }

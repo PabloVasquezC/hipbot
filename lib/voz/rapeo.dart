@@ -26,9 +26,9 @@ const adelanto = 0.3;
 const textoCuenta = 'tres dos uno tiempo';
 const lugaresCuenta = [0.0, 4.0, 8.0, 10.0, 12.0, 14.0];
 
-/// Lo que falta para el compás siguiente cuando el rival pasa el turno. Su última
-/// sílaba ya sonó, y alcanza para programar la cuenta.
-const relevo = 0.35;
+/// Lo que falta para el compás siguiente cuando el rival pasa el turno. Alcanza
+/// para que el micrófono abra antes de que le toque al usuario.
+const relevo = 0.6;
 
 /// Lo más que se espera a la voz de la cuenta. Si no llega, van solo las
 /// baquetas.
@@ -94,6 +94,11 @@ class Estudio {
 
   final http.Client _red;
   final _tomas = <String, Future<Toma>>{};
+
+  /// Las voces se piden de a una: el servicio demora 1,6 s por verso, pero casi
+  /// el triple con dos a la vez.
+  Future<void> _fila = Future.value();
+  var _enCurso = 0;
   DateTime? _despierto;
 
   /// En la web, el servicio vive junto a la app.
@@ -110,10 +115,22 @@ class Estudio {
     unawaited(_red.get(_servicio).then((_) {}, onError: (_) {}));
   }
 
-  /// Va pidiendo un verso que se rapeará después. Termina cuando llega, o si
-  /// falla.
-  Future<void> adelantar(String verso, Rival rival) =>
-      _toma(verso, rival.voz).then((_) {}, onError: (_) {});
+  /// Los versos que se van a pedir cuando el servicio esté libre.
+  var _porPedir = <(String, String)>[];
+
+  /// Va pidiendo los [versos] que se rapearán después, en orden. Reemplaza a los
+  /// que se habían adelantado y todavía no se piden.
+  void adelantar(List<String> versos, Rival rival) {
+    _porPedir = [for (final v in versos) (v, rival.voz)];
+    _seguir();
+  }
+
+  void _seguir() {
+    if (_enCurso > 0 || _porPedir.isEmpty) return;
+    final (verso, voz) = _porPedir.removeAt(0);
+    if (_tomas.containsKey('$voz $verso')) return _seguir();
+    _toma(verso, voz).then((_) {}, onError: (_) {});
+  }
 
   /// El verso listo para sonar, con su compás empezando en [adelanto].
   Future<Float32List> grabar(
@@ -168,7 +185,12 @@ class Estudio {
     final sabida = _tomas[clave];
     if (sabida != null) return sabida;
     if (_tomas.length > 40) _tomas.remove(_tomas.keys.first);
-    final toma = _tomas[clave] = _pedir(verso, voz, donde);
+    final toma = _tomas[clave] = _fila.then((_) => _pedir(verso, voz, donde));
+    _enCurso++;
+    _fila = toma.then((_) {}, onError: (_) {}).then((_) {
+      _enCurso--;
+      _seguir();
+    });
     // Puede haber sido la conexión: la próxima vez se intenta de nuevo.
     toma.then(
       (_) {},

@@ -12,7 +12,6 @@ import '../cerebro/temas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
-import '../voz/rapeo.dart' show relevo;
 import '../voz/rivales.dart';
 import '../voz/voz.dart';
 import '../widgets/consigna.dart';
@@ -103,13 +102,48 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
 
   /// Sigue a [_pulso] cuadro a cuadro.
   late final Ticker _marcha = createTicker((_) => _marcar());
+
+  /// En cero cuando empieza la primera línea de quien rapea.
   Pulso? _pulso;
 
-  /// Los golpes que se han oído desde que empezó la cuenta.
-  final _golpes = ValueNotifier<double?>(null);
+  /// Los compases que se han oído desde esa primera línea.
+  final _compases = ValueNotifier<double?>(null);
 
-  /// Las líneas del turno que se mide, o cero si no tiene límite.
+  /// Las líneas del turno del usuario, o cero si no tiene límite.
   var _medidas = 0;
+
+  /// Si el turno empieza con la cuenta. Solo pasa al entrar a la batalla.
+  var _conCuenta = false;
+
+  /// Cierra el turno si el audio se quedó pegado.
+  Timer? _tope;
+
+  /// En qué compás del turno se oyó cada palabra del usuario.
+  final _llegadas = <double>[];
+
+  /// La respuesta que se prepara mientras el usuario rapea.
+  late Replica _replica;
+
+  /// Las líneas del usuario que ya tienen respuesta.
+  var _fijas = <String>[];
+
+  /// La respuesta entera, cuando el usuario ya terminó.
+  List<Respuesta>? _finales;
+
+  /// Se completa cuando hay más versos para el rival.
+  var _hayMas = Completer<void>();
+
+  /// El rival ya está rapeando, o por entrar.
+  var _cantando = false;
+
+  /// Con qué pulso rapea el rival, desde que entra.
+  Pulso? _pulsoRival;
+
+  /// En libre, prepara la respuesta cuando el usuario se detiene.
+  Timer? _quieto;
+
+  /// Esa respuesta vale solo si el usuario no sigue.
+  var _provisoria = false;
 
   /// Por qué se cortó la batalla hablada.
   String? _aviso;
@@ -158,8 +192,10 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       ..callar()
       ..pararPista();
     _reloj?.cancel();
+    _tope?.cancel();
+    _quieto?.cancel();
     _marcha.dispose();
-    _golpes.dispose();
+    _compases.dispose();
     _campo.dispose();
     _foco.dispose();
     _lista.dispose();
@@ -294,82 +330,177 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     setState(() => _aviso = null);
     // La pista y el micrófono se piden juntos: el navegador solo los acepta
     // dentro del toque.
-    await _entrar(
-      pista: _sinPista || _pistaSuena ? Future.value() : _ponerPista(),
-    );
-  }
-
-  /// «3, 2, 1, ¡tiempo!» y el turno del usuario. El primero trae la [pista] que
-  /// se está cargando.
-  ///
-  /// El micrófono se abre antes de la cuenta: en muchos teléfonos encenderlo
-  /// corta el sonido un momento, y eso no puede pasar justo cuando hay que entrar.
-  Future<void> _entrar({Future<void>? pista}) async {
+    final pista = _sinPista || _pistaSuena ? null : _ponerPista();
     final ronda = _ronda;
-    final lineas = _medidas = _formato.lineas ?? 0;
+    // El micrófono se abre antes de la cuenta: en muchos teléfonos encenderlo
+    // corta el sonido un momento, y eso no puede pasar justo al entrar.
     final abierto = Completer<void>();
-    setState(() => _fase = Fase.entrada);
-    unawaited(
-      _escuchar(
-        conReloj: lineas > 0,
-        alAbrir: () {
-          if (!abierto.isCompleted) abierto.complete();
-        },
-      ),
-    );
-    if (pista != null) {
-      // La primera vez puede tener que esperar a que el usuario dé permiso.
-      await abierto.future;
-      await pista;
-      if (ronda != _ronda) return;
-    }
-    final pulso = await _voz.contar(_rival, _pista);
-    if (ronda != _ronda) return;
-    _pulso = pulso;
-    unawaited(_marcha.start());
-    // Si el audio se quedó pegado, el turno se cierra igual.
-    _reloj = Timer(
-      _unGolpe * (4 * (1 + lineas)) + const Duration(seconds: 5),
-      () {
-        _tuTurno();
-        if (lineas > 0) _voz.cerrarVerso();
+    _abrirTurno(
+      conCuenta: true,
+      alAbrir: () {
+        if (!abierto.isCompleted) abierto.complete();
       },
     );
+    // Puede tener que esperar a que el usuario dé permiso.
+    await abierto.future;
+    await pista;
+    if (ronda != _ronda) return;
+    final cuenta = await _voz.contar(_rival, _pista);
+    if (ronda != _ronda) return;
+    final compas = _pista.compas;
+    _seguirPulso(() => cuenta() - compas);
+  }
+
+  /// Le da el turno al usuario. [recien] es lo último que dijo el rival.
+  void _abrirTurno({
+    bool conCuenta = false,
+    String recien = '',
+    void Function()? alAbrir,
+  }) {
+    _pararMarcha();
+    _medidas = _formato.lineas ?? 0;
+    _conCuenta = conCuenta;
+    _cantando = false;
+    _pulsoRival = null;
+    _finales = null;
+    _empezarReplica();
+    setState(() => _fase = Fase.entrada);
+    unawaited(_escuchar(recien: recien, alAbrir: alAbrir));
+  }
+
+  void _empezarReplica() {
+    _replica = Replica(widget.cerebro, _dicho, _consigna);
+    _fijas = [];
+    _provisoria = false;
+  }
+
+  void _seguirPulso(Pulso pulso) {
+    _pulso = pulso;
+    if (!_marcha.isActive) unawaited(_marcha.start());
+    final faltan = _medidas * _pista.compas - pulso() + 5;
+    _tope?.cancel();
+    _tope = Timer(Duration(microseconds: (faltan * 1e6).round()), () {
+      _tuTurno();
+      if (_medidas > 0) _voz.cerrarVerso();
+    });
   }
 
   void _marcar() {
     final pulso = _pulso;
     if (pulso == null) return;
-    final golpes = pulso() * _pista.bpm / 60;
-    _golpes.value = golpes;
-    if (golpes >= 4) _tuTurno();
-    // Se cierra medio golpe después, por si la rima se estira.
-    if (_medidas > 0 && golpes >= 4 * (1 + _medidas) + 0.5) {
-      _marcha.stop();
+    final van = pulso() / _pista.compas;
+    _compases.value = van;
+    if (_fase == Fase.respondiendo) return;
+    if (van >= 0) _tuTurno();
+    if (_medidas == 0 || _fase != Fase.escuchando) return;
+    // Las palabras llegan un poco después de dichas.
+    _adelantar((van - 0.5).floor(), van);
+    if (van >= _medidas - 0.5 && !_cantando && _replica.versos.isNotEmpty) {
+      unawaited(_cantar(faltan: _medidas * _pista.compas - pulso()));
+    }
+    // Se cierra un poco después, por si la rima se estira.
+    if (van >= _medidas + 1 / 16) {
       _voz.cerrarVerso();
+      _pararMarcha();
+      setState(() => _fase = Fase.respondiendo);
+      _verAlRival();
     }
   }
 
   void _pararMarcha() {
     _marcha.stop();
-    _pulso = _golpes.value = null;
+    _tope?.cancel();
+    _quieto?.cancel();
+    _pulso = _compases.value = null;
+  }
+
+  /// Muestra por dónde va el rival.
+  void _verAlRival() {
+    final pulso = _pulsoRival;
+    if (pulso == null) return;
+    _pulso = pulso;
+    if (!_marcha.isActive) unawaited(_marcha.start());
   }
 
   void _tuTurno() {
-    if (_fase == Fase.escuchando) return;
+    if (_fase != Fase.entrada) return;
     setState(() => _fase = Fase.escuchando);
     _voz.tuTurno();
-    if (_medidas == 0) _pararMarcha();
+    if (_medidas > 0) return;
+    // Sin límite no hay nada que mostrar, pero el pulso sigue.
+    _marcha.stop();
+    _tope?.cancel();
+    _compases.value = null;
+  }
+
+  /// Contesta lo que se pueda con las primeras [conocidas] líneas, mientras el
+  /// usuario va en el compás [van]. Para copiar su esquema, cada verso espera a
+  /// que se conozca también la línea que sigue.
+  void _adelantar(int conocidas, double van) {
+    if (conocidas < _replica.versos.length + 2) return;
+    if (_oido.isEmpty || widget.cerebro.hayCrisis(_oido)) return;
+    final lineas = partirATiempo(
+      _oido,
+      _llegadas,
+      conocidas,
+      fijas: _fijas,
+      ahora: van,
+    );
+    if (lineas.length < conocidas) return;
+    if (lineas.any((l) => palabras(l).isEmpty)) return;
+    _sumarVerso(lineas, _medidas > 0 ? _medidas : 1 << 20);
+    _fijas = lineas.take(_replica.fijas).toList();
+  }
+
+  void _sumarVerso(List<String> lineas, int largo) {
+    _replica.seguir(lineas, largo);
+    _voz.adelantar([for (final v in _replica.versos) v.texto], _rival);
+    _avisarQueHayMas();
+  }
+
+  void _avisarQueHayMas() {
+    final aviso = _hayMas;
+    _hayMas = Completer();
+    aviso.complete();
+  }
+
+  /// El verso [i] del rival, cuando esté, o null si ya no quedan.
+  Future<String?> _pedir(int i) async {
+    while (true) {
+      final completa = _finales;
+      final versos = completa ?? _replica.versos;
+      if (i < versos.length) return versos[i].texto;
+      if (completa != null) return null;
+      await _hayMas.future;
+    }
   }
 
   Future<void> _escuchar({
-    required bool conReloj,
+    required String recien,
     void Function()? alAbrir,
   }) async {
     final ronda = _ronda;
     _oido = '';
+    _llegadas.clear();
     final hablado = Stopwatch();
     var hasta = Duration.zero;
+    // En libre el primer compás empieza con la primera palabra.
+    var salida = 0.0;
+    List<String> enLibre(String texto) {
+      final cuantas = contarVersos(
+        texto,
+        _pistaSuena ? hasta.inMicroseconds / 1e6 / _pista.compas : null,
+      );
+      return _pistaSuena
+          ? partirATiempo(
+              texto,
+              _llegadas,
+              max(cuantas, _fijas.length),
+              fijas: _fijas,
+            )
+          : partirDictado(texto, cuantas);
+    }
+
     String? verso;
     try {
       verso = await _voz.escuchar(
@@ -380,9 +511,36 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           if (palabras(parcial).length != palabras(_oido).length) {
             hasta = hablado.elapsed;
           }
+          final cuantas = parcial.trim().split(RegExp(r'\s+')).length;
+          final pulso = _pulso;
+          var van = pulso == null || _fase == Fase.respondiendo
+              ? _medidas.toDouble()
+              : pulso() / _pista.compas;
+          if (_medidas == 0) {
+            if (_llegadas.isEmpty) salida = van - 0.23;
+            van -= salida;
+          }
+          final siguio = cuantas > _llegadas.length;
+          while (_llegadas.length < cuantas) {
+            _llegadas.add(van);
+          }
+          _llegadas.length = cuantas;
           setState(() => _oido = parcial);
+          if (_medidas > 0 || !siguio) return;
+          if (_provisoria) _empezarReplica();
+          if (_pistaSuena) _adelantar((van - 0.5).floor(), van);
+          _quieto?.cancel();
+          _quieto = Timer(const Duration(milliseconds: 700), () {
+            final lineas = enLibre(_oido);
+            if (lineas.isEmpty || widget.cerebro.hayCrisis(_oido)) return;
+            _provisoria = _replica.versos.isEmpty;
+            while (_replica.versos.length < min(2, lineas.length)) {
+              _sumarVerso(lineas, lineas.length);
+            }
+          });
         },
-        conReloj: conReloj,
+        conReloj: _medidas > 0,
+        recien: recien,
         alAbrir: alAbrir,
       );
     } on FallaDeVoz catch (e) {
@@ -390,56 +548,100 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       return;
     }
     if (ronda != _ronda) return;
-    _reloj?.cancel();
-    _pararMarcha();
     final texto = verso ?? '';
-    final lineas = partirDictado(
-      texto,
-      _formato.lineas ??
-          contarVersos(
-            texto,
-            _pistaSuena ? hasta.inMicroseconds / 1e6 / _pista.compas : null,
-          ),
-    );
+    final lineas = _medidas > 0
+        ? partirATiempo(texto, _llegadas, _medidas, fijas: _fijas)
+        : enLibre(texto);
     if (lineas.isEmpty) {
       return _silencio('No te escuché. Toca el micrófono para seguir.');
     }
+    if (_medidas == 0 && !_replica.sirve(lineas)) _empezarReplica();
+    final respuesta = _replica.terminar(
+      lineas,
+      _medidas > 0 ? _medidas : lineas.length,
+    );
+    final turno = Turno(lineas, _consigna);
     setState(() {
-      _fase = Fase.respondiendo;
-      _turnos.add(Turno(lineas, _consigna));
+      _turnos.add(turno);
+      _anotar(turno, respuesta, nuevo: true);
     });
-    _contestar(_turnos.last, nuevo: true);
+    _alFinal();
+    if (respuesta.crisis) return _atender(respuesta);
+    if (_fase != Fase.respondiendo) {
+      _pararMarcha();
+      setState(() => _fase = Fase.respondiendo);
+      _verAlRival();
+    }
+    _finales = respuesta.versos;
+    _avisarQueHayMas();
+    if (!_cantando) await _cantar();
   }
 
-  /// El rival rapea [versos], uno por compás.
+  /// Ante una crisis se acaba la batalla.
+  void _atender(Contestacion respuesta) {
+    _silencio();
+    unawaited(_voz.decir(respuesta.versos.first.texto));
+  }
+
+  /// El rival rapea su respuesta a medida que se arma, y le devuelve el turno al
+  /// usuario en el compás siguiente. Entra en [faltan] segundos.
+  Future<void> _cantar({double faltan = 0}) async {
+    _cantando = true;
+    final ronda = _ronda;
+    final pulso = await _voz.rapear(
+      _pedir,
+      _rival,
+      _pista,
+      faltan: faltan,
+      alEmpezar: (pulso) {
+        if (ronda != _ronda) return;
+        _pulsoRival = pulso;
+        setState(() => _hablando = true);
+        if (_fase == Fase.respondiendo) _verAlRival();
+      },
+    );
+    if (ronda != _ronda) return;
+    setState(() => _hablando = false);
+    if (_terminada) {
+      // Que alcance a sonar el final de la última rima.
+      final queda = max(0, 0.4 - pulso());
+      _reloj?.cancel();
+      _reloj = Timer(Duration(microseconds: (queda * 1e6).round()), _silencio);
+      return;
+    }
+    _abrirTurno(recien: _finales!.last.texto);
+    _seguirPulso(pulso);
+  }
+
+  /// El rival dice [versos] fuera de la batalla.
   Future<void> _decir(List<String> versos) async {
     final ronda = _ronda;
     await _voz.rapear(
-      versos,
+      (i) async => i < versos.length ? versos[i] : null,
       _rival,
       _pista,
-      alEmpezar: () {
+      alEmpezar: (_) {
         if (ronda == _ronda) setState(() => _hablando = true);
       },
     );
     if (ronda == _ronda) setState(() => _hablando = false);
   }
 
-  /// Dice la respuesta y le devuelve el turno al usuario.
-  Future<void> _seguirHablando(Contestacion respuesta) async {
-    if (respuesta.crisis) {
-      _silencio();
-      return _voz.decir(respuesta.versos.first.texto);
+  /// Guarda la [respuesta] del [turno]. Pedir otra rima no cuenta como otro
+  /// verso, y una crisis no se anota.
+  void _anotar(Turno turno, Contestacion respuesta, {required bool nuevo}) {
+    turno.respuesta = respuesta;
+    _dicho.addAll(respuesta.versos);
+    if (!nuevo || respuesta.crisis) return;
+    turno.jugado = true;
+    for (final (i, linea) in turno.lineas.indexed) {
+      widget.perfil.anotarVerso(
+        primero: i == 0 && _turnos.length == 1,
+        cierre: widget.cerebro.leer(linea)?.palabraFinal,
+      );
     }
-    final ronda = _ronda;
-    await _decir([for (final v in respuesta.versos) v.texto]);
-    if (ronda != _ronda) return;
-    if (_terminada) return _silencio();
-    // En libre la batalla fluye; con formato, cada turno lleva su cuenta.
-    if (_formato != Formato.libre) return _entrar();
-    setState(() => _fase = Fase.entrada);
-    unawaited(_escuchar(conReloj: false));
-    _reloj = Timer(Duration(microseconds: (relevo * 1e6).round()), _tuTurno);
+    // Los objetos cambian en cada turno; el concepto dura toda la batalla.
+    if (_consigna.modo == Modo.objetos) _sortear();
   }
 
   void _contestar(Turno turno, {bool nuevo = false}) {
@@ -447,33 +649,21 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     _reloj?.cancel();
     // Una pausa corta para que se sienta como un turno de batalla.
     _reloj = Timer(const Duration(milliseconds: 500), () {
-      final cerebro = widget.cerebro;
-      final respuesta = cerebro.contestar(
+      final respuesta = widget.cerebro.contestar(
         turno.lineas,
         _dicho,
         _formato.lineas,
         turno.consigna,
       );
-      _dicho.addAll(respuesta.versos);
-      // Pedir otra rima no cuenta como otro verso, y una crisis no se anota.
-      if (nuevo && !respuesta.crisis) {
-        turno.jugado = true;
-        for (final (i, linea) in turno.lineas.indexed) {
-          widget.perfil.anotarVerso(
-            primero: i == 0 && _turnos.length == 1,
-            cierre: cerebro.leer(linea)?.palabraFinal,
-          );
-        }
-      }
       setState(() {
-        turno.respuesta = respuesta;
-        // Los objetos cambian en cada turno; el concepto dura toda la batalla.
-        if (nuevo && turno.jugado && _consigna.modo == Modo.objetos) _sortear();
+        _anotar(turno, respuesta, nuevo: nuevo);
         _hablando = _fase == Fase.texto && !respuesta.crisis;
       });
       _alFinal();
       if (_fase != Fase.texto) {
-        unawaited(_seguirHablando(respuesta));
+        if (respuesta.crisis) return _atender(respuesta);
+        _finales = respuesta.versos;
+        unawaited(_cantar());
         return;
       }
       _reloj = Timer(
@@ -942,8 +1132,15 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_fase != Fase.respondiendo)
-            Marcha(_golpes, golpe: _unGolpe, lineas: _medidas),
+          Marcha(
+            _compases,
+            compas: _pista.compas,
+            lineas: _fase == Fase.respondiendo
+                ? _finales?.length ?? _medidas
+                : _medidas,
+            cuenta: _conCuenta,
+            rival: _fase == Fase.respondiendo ? _rival.nombre : null,
+          ),
           Container(
             constraints: const BoxConstraints(minHeight: 56),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),

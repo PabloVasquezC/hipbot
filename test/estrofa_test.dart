@@ -95,6 +95,49 @@ void main() {
       expect(partirDictado('yo vengo a rapear', 4), hasLength(4));
     });
 
+    test('sobre la pista, cada verso es un compás', () {
+      final corrido = versos.join(' ');
+      final llegadas = [
+        for (final (i, v) in versos.indexed)
+          for (final (j, _) in v.split(' ').indexed)
+            i + 0.2 + 0.8 * (j + 1) / v.split(' ').length,
+      ];
+      expect(partirATiempo(corrido, llegadas, versos.length), versos);
+      // A mitad de la tercera línea ya se conocen las dos primeras.
+      final van = llegadas.where((l) => l < 2.5).length;
+      expect(
+        partirATiempo(
+          corrido.split(' ').take(van).join(' '),
+          llegadas.take(van).toList(),
+          2,
+          ahora: 2.5,
+        ),
+        versos.take(2),
+      );
+      // Lo que ya se contestó no se vuelve a repartir.
+      expect(
+        partirATiempo(corrido, const [], 4, fijas: [versos.first]).first,
+        versos.first,
+      );
+    });
+
+    test('en vivo copia el esquema sin conocer el final', () {
+      List<int> elegir(List<String> finales) {
+        final d = <int>[];
+        for (var i = 0; i < 4; i++) {
+          final conocidas = finales.take(i + 2).toList();
+          d.add(destinoEnVivo(conocidas, d, 4));
+        }
+        return d;
+      }
+
+      expect(elegir(['calle', 'detalle', 'ganarte', 'arte']), [0, 1, 2, 3]);
+      expect(elegir(['calle', 'ganarte', 'detalle', 'arte']), [0, 1, 2, 3]);
+      expect(elegir(['calle', 'ganarte', 'arte', 'detalle']), [0, 1, 2, 3]);
+      // Sin rimas, el bot arma sus propias parejas.
+      expect(elegir(['calle', 'flow', 'ritmo', 'pan']), [0, 0, 2, 2]);
+    });
+
     test('en libre cuenta los compases', () {
       final corrido = versos.join(' ');
       expect(contarVersos(corrido, 3.6), 4);

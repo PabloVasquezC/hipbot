@@ -5,24 +5,33 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tema.dart';
 
-/// El reloj del turno: «3, 2, 1, ¡Tiempo!» y después una barra por línea, que se
-/// llena en un compás, con los segundos que quedan.
+/// El reloj de la batalla: «3, 2, 1, ¡Tiempo!» y después una barra por línea, que
+/// se llena en un compás, con los segundos que quedan.
 class Marcha extends StatelessWidget {
   const Marcha(
-    this.golpes, {
+    this.compases, {
     super.key,
-    required this.golpe,
+    required this.compas,
     required this.lineas,
+    this.cuenta = false,
+    this.rival,
   });
 
-  /// Los golpes que se han oído desde el «tres», o null si aún no se cuenta.
-  final ValueListenable<double?> golpes;
+  /// Los compases que se han oído desde la primera línea, negativos si aún no
+  /// empieza, o null si no se sabe.
+  final ValueListenable<double?> compases;
 
-  /// Lo que dura un golpe.
-  final Duration golpe;
+  /// Lo que dura un compás, en segundos.
+  final double compas;
 
-  /// Cero si después de la cuenta el turno no tiene límite.
+  /// Cero si el turno no tiene límite.
   final int lineas;
+
+  /// Si antes del turno suena la cuenta.
+  final bool cuenta;
+
+  /// Quién rapea, o null si es el usuario.
+  final String? rival;
 
   static const _cuenta = ['3', '2', '1', '¡Tiempo!'];
 
@@ -30,12 +39,17 @@ class Marcha extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Colores.de(context);
     return ValueListenableBuilder(
-      valueListenable: golpes,
+      valueListenable: compases,
       builder: (_, van, _) {
-        final compas = (van ?? -1) / 4;
-        if (compas < 1) {
+        if (van == null || van < 0) {
           // Antes de sonar, la cuenta espera sin mostrar nada.
-          final palabra = compas < 0 ? '' : _cuenta[(compas * 4).floor()];
+          final palabra = van == null || rival != null
+              ? ''
+              : !cuenta
+              ? '¡Te toca!'
+              : van < -1
+              ? ''
+              : _cuenta[((van + 1) * 4).floor()];
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Semantics(
@@ -54,9 +68,8 @@ class Marcha extends StatelessWidget {
           );
         }
         if (lineas == 0) return const SizedBox.shrink();
-        final hechas = compas - 1;
-        final linea = min(lineas, hechas.floor() + 1);
-        final faltan = max(0, lineas - hechas) * 4 * golpe.inMicroseconds / 1e6;
+        final linea = min(lineas, van.floor() + 1);
+        final faltan = max(0, lineas - van) * compas;
         final quedan = faltan.ceil();
         // En la última línea el reloj avisa con color.
         final color = linea == lineas ? c.rima : c.tinta;
@@ -68,7 +81,9 @@ class Marcha extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Línea $linea de $lineas',
+                      rival == null
+                          ? 'Línea $linea de $lineas'
+                          : '$rival, línea $linea de $lineas',
                       style: TextStyle(fontSize: 16, color: color),
                     ),
                   ),
@@ -91,7 +106,7 @@ class Marcha extends StatelessWidget {
                   for (var i = 0; i < lineas; i++)
                     Expanded(
                       child: LinearProgressIndicator(
-                        value: (hechas - i).clamp(0, 1),
+                        value: (van - i).clamp(0, 1),
                         minHeight: 8,
                         color: color,
                         backgroundColor: c.borde,
