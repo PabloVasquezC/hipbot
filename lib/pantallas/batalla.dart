@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/cerebro.dart';
@@ -11,6 +12,7 @@ import '../cerebro/temas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
+import '../voz/rapeo.dart' show relevo;
 import '../voz/rivales.dart';
 import '../voz/voz.dart';
 import '../widgets/consigna.dart';
@@ -99,14 +101,14 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   /// Lo que se le va entendiendo al usuario.
   var _oido = '';
 
-  /// Avanza un compás de cuenta y después un compás por línea.
-  late final _marcha = AnimationController(
-    vsync: this,
-    // Es un reloj: no se acelera aunque el teléfono pida menos animaciones.
-    animationBehavior: AnimationBehavior.preserve,
-  );
+  /// Sigue a [_pulso] cuadro a cuadro.
+  late final Ticker _marcha = createTicker((_) => _marcar());
+  Pulso? _pulso;
 
-  /// Las líneas del turno que mide [_marcha], o cero si solo cuenta.
+  /// Los golpes que se han oído desde que empezó la cuenta.
+  final _golpes = ValueNotifier<double?>(null);
+
+  /// Las líneas del turno que se mide, o cero si no tiene límite.
   var _medidas = 0;
 
   /// Por qué se cortó la batalla hablada.
@@ -125,13 +127,18 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     _ciclo = AppLifecycleListener(onHide: _silencio);
+    if (widget.activa) _prepararCuenta();
   }
 
   @override
   void didUpdateWidget(Batalla anterior) {
     super.didUpdateWidget(anterior);
     if (anterior.activa && !widget.activa) _silencio();
+    if (!anterior.activa && widget.activa) _prepararCuenta();
   }
+
+  /// Pide la cuenta desde antes, para que no se atrase cuando haga falta.
+  void _prepararCuenta() => _voz.preparar(_rival, _pista);
 
   /// Las pasadas completas y la que se está contestando.
   int get _tiradas =>
@@ -152,6 +159,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       ..pararPista();
     _reloj?.cancel();
     _marcha.dispose();
+    _golpes.dispose();
     _campo.dispose();
     _foco.dispose();
     _lista.dispose();
@@ -215,7 +223,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     _ronda++;
     _voz.callar();
     _reloj?.cancel();
-    _marcha.stop();
+    _pararMarcha();
     _hablando = false;
   }
 
@@ -226,7 +234,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       ..callar()
       ..pararPista();
     if (!mounted) return;
-    _marcha.stop();
+    _pararMarcha();
     setState(() {
       _fase = Fase.texto;
       _pistaSuena = _hablando = false;
@@ -267,6 +275,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   void _elegirPista(Pista pista) {
     _interrumpir();
     widget.perfil.pista = pista;
+    _prepararCuenta();
     _sinPista = false;
     unawaited(_ponerPista());
   }
@@ -275,84 +284,114 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   void _elegirRival(Rival rival) {
     _interrumpir();
     setState(() => widget.perfil.rival = rival);
+    _prepararCuenta();
     unawaited(_decir([rival.saludo]));
   }
 
   Future<void> _rapear() async {
     _foco.unfocus();
     _interrumpir();
-    final ronda = _ronda;
-    _medidas = 0;
-    _marcha.value = 0;
-    setState(() {
-      _fase = Fase.entrada;
-      _aviso = null;
-    });
-    // Los dos se piden juntos: el navegador solo los acepta dentro del toque.
-    final pista = _sinPista || _pistaSuena ? null : _ponerPista();
-    final oido = _voz.prepararOido();
-    try {
-      await oido;
-    } on FallaDeVoz catch (e) {
-      if (ronda == _ronda) _silencio(e.falla.mensaje);
-      return;
-    }
-    await pista;
-    if (ronda == _ronda) await _entrar();
+    setState(() => _aviso = null);
+    // La pista y el micrófono se piden juntos: el navegador solo los acepta
+    // dentro del toque.
+    await _entrar(
+      pista: _sinPista || _pistaSuena ? Future.value() : _ponerPista(),
+    );
   }
 
-  /// «3, 2, 1, ¡tiempo!» y el turno del usuario.
-  Future<void> _entrar() async {
+  /// «3, 2, 1, ¡tiempo!» y el turno del usuario. El primero trae la [pista] que
+  /// se está cargando.
+  ///
+  /// El micrófono se abre antes de la cuenta: en muchos teléfonos encenderlo
+  /// corta el sonido un momento, y eso no puede pasar justo cuando hay que entrar.
+  Future<void> _entrar({Future<void>? pista}) async {
     final ronda = _ronda;
-    final lineas = _formato.lineas ?? 0;
-    final golpe = _unGolpe;
-    _medidas = lineas;
-    _marcha.value = 0;
-    setState(() {
-      _fase = Fase.entrada;
-      _oido = '';
-    });
-    await _voz.contar(_rival, _pista);
-    if (ronda != _ronda) return;
-    _marcha.duration = golpe * (4 * (1 + lineas));
-    unawaited(_marcha.forward(from: 0));
-    // El micrófono demora en abrir: se enciende medio golpe antes.
-    _reloj = Timer(golpe * 3.5, () {
+    final lineas = _medidas = _formato.lineas ?? 0;
+    final abierto = Completer<void>();
+    setState(() => _fase = Fase.entrada);
+    unawaited(
+      _escuchar(
+        conReloj: lineas > 0,
+        alAbrir: () {
+          if (!abierto.isCompleted) abierto.complete();
+        },
+      ),
+    );
+    if (pista != null) {
+      // La primera vez puede tener que esperar a que el usuario dé permiso.
+      await abierto.future;
+      await pista;
       if (ronda != _ronda) return;
-      unawaited(
-        _escuchar(
-          // Y se cierra medio golpe después, por si la rima se estira.
-          durante: lineas == 0 ? null : golpe * (4 * lineas + 1),
-        ),
-      );
-    });
+    }
+    final pulso = await _voz.contar(_rival, _pista);
+    if (ronda != _ronda) return;
+    _pulso = pulso;
+    unawaited(_marcha.start());
+    // Si el audio se quedó pegado, el turno se cierra igual.
+    _reloj = Timer(
+      _unGolpe * (4 * (1 + lineas)) + const Duration(seconds: 5),
+      () {
+        _tuTurno();
+        if (lineas > 0) _voz.cerrarVerso();
+      },
+    );
   }
 
-  Future<void> _escuchar({Duration? durante}) async {
+  void _marcar() {
+    final pulso = _pulso;
+    if (pulso == null) return;
+    final golpes = pulso() * _pista.bpm / 60;
+    _golpes.value = golpes;
+    if (golpes >= 4) _tuTurno();
+    // Se cierra medio golpe después, por si la rima se estira.
+    if (_medidas > 0 && golpes >= 4 * (1 + _medidas) + 0.5) {
+      _marcha.stop();
+      _voz.cerrarVerso();
+    }
+  }
+
+  void _pararMarcha() {
+    _marcha.stop();
+    _pulso = _golpes.value = null;
+  }
+
+  void _tuTurno() {
+    if (_fase == Fase.escuchando) return;
+    setState(() => _fase = Fase.escuchando);
+    _voz.tuTurno();
+    if (_medidas == 0) _pararMarcha();
+  }
+
+  Future<void> _escuchar({
+    required bool conReloj,
+    void Function()? alAbrir,
+  }) async {
     final ronda = _ronda;
-    setState(() {
-      _fase = Fase.escuchando;
-      _oido = '';
-    });
+    _oido = '';
     final hablado = Stopwatch();
     var hasta = Duration.zero;
     String? verso;
     try {
-      verso = await _voz.escuchar((parcial) {
-        if (ronda != _ronda) return;
-        hablado.start();
-        // La versión final repite las palabras, pero llega después.
-        if (palabras(parcial).length != palabras(_oido).length) {
-          hasta = hablado.elapsed;
-        }
-        setState(() => _oido = parcial);
-      }, durante: durante);
+      verso = await _voz.escuchar(
+        (parcial) {
+          if (ronda != _ronda) return;
+          hablado.start();
+          // La versión final repite las palabras, pero llega después.
+          if (palabras(parcial).length != palabras(_oido).length) {
+            hasta = hablado.elapsed;
+          }
+          setState(() => _oido = parcial);
+        },
+        conReloj: conReloj,
+        alAbrir: alAbrir,
+      );
     } on FallaDeVoz catch (e) {
       if (ronda == _ronda) _silencio(e.falla.mensaje);
       return;
     }
     if (ronda != _ronda) return;
-    _marcha.stop();
+    _reloj?.cancel();
+    _pararMarcha();
     final texto = verso ?? '';
     final lineas = partirDictado(
       texto,
@@ -397,7 +436,10 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     if (ronda != _ronda) return;
     if (_terminada) return _silencio();
     // En libre la batalla fluye; con formato, cada turno lleva su cuenta.
-    await (_formato == Formato.libre ? _escuchar() : _entrar());
+    if (_formato != Formato.libre) return _entrar();
+    setState(() => _fase = Fase.entrada);
+    unawaited(_escuchar(conReloj: false));
+    _reloj = Timer(Duration(microseconds: (relevo * 1e6).round()), _tuTurno);
   }
 
   void _contestar(Turno turno, {bool nuevo = false}) {
@@ -900,7 +942,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_fase != Fase.respondiendo) Marcha(_marcha, lineas: _medidas),
+          if (_fase != Fase.respondiendo)
+            Marcha(_golpes, golpe: _unGolpe, lineas: _medidas),
           Container(
             constraints: const BoxConstraints(minHeight: 56),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),

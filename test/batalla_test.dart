@@ -24,8 +24,13 @@ class VozFalsa implements Voz {
   Rival? rival;
   Completer<String?>? verso;
   void Function(String)? alOir;
-  Duration? durante;
   var cuentas = 0;
+
+  /// Los turnos del usuario que empezaron y los que cortó el reloj.
+  var turnos = 0, cortes = 0;
+
+  /// El reloj de la prueba.
+  DateTime Function() ahora = DateTime.now;
   Falla? sinPermiso;
 
   @override
@@ -35,12 +40,14 @@ class VozFalsa implements Voz {
   @override
   void pararPista() => pista = null;
   @override
-  Future<void> prepararOido() async {
-    if (sinPermiso case final falla?) throw FallaDeVoz(falla);
+  void preparar(Rival rival, Pista pista) {}
+  @override
+  Future<Pulso> contar(Rival rival, Pista pista) async {
+    cuentas++;
+    final desde = ahora();
+    return () => ahora().difference(desde).inMicroseconds / 1e6;
   }
 
-  @override
-  Future<void> contar(Rival rival, Pista pista) async => cuentas++;
   @override
   Future<void> rapear(
     List<String> versos,
@@ -56,14 +63,22 @@ class VozFalsa implements Voz {
   @override
   Future<void> decir(String texto) async => dichos.add(texto);
   @override
-  Future<String?> escuchar(void Function(String) alOir, {Duration? durante}) {
+  Future<String?> escuchar(
+    void Function(String) alOir, {
+    required bool conReloj,
+    void Function()? alAbrir,
+  }) async {
+    if (sinPermiso case final falla?) throw FallaDeVoz(falla);
     this.alOir = alOir;
-    this.durante = durante;
-    return (verso = Completer()).future;
+    final oido = verso = Completer();
+    alAbrir?.call();
+    return oido.future;
   }
 
   @override
-  void cerrarVerso() {}
+  void tuTurno() => turnos++;
+  @override
+  void cerrarVerso() => cortes++;
   @override
   void callar() {
     final v = verso;
@@ -83,6 +98,7 @@ void main() {
   });
 
   Future<void> abrir(WidgetTester tester, {bool animada = false}) {
+    voz.ahora = tester.binding.clock.now;
     // El tamaño de un teléfono.
     tester.view
       ..physicalSize = const Size(390, 844)
@@ -338,8 +354,7 @@ void main() {
       await t.pumpAndSettle();
       await tocar(t, 'Batallar con la voz');
       await t.pumpAndSettle();
-      // Ocho compases, y medio golpe de más en cada punta.
-      expect(voz.durante, Duration(microseconds: 60000000 ~/ 90 * 33));
+      expect((voz.turnos, voz.cortes), (1, 1));
       expect(find.text('Te escucho, tira tus 8 líneas'), findsOneWidget);
       voz.verso!.complete('$cuarteta\n$cuarteta');
       voz.verso = null;
@@ -357,6 +372,8 @@ void main() {
       await tocar(t, 'Batallar con la voz');
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
+      // El micrófono ya oye, pero el turno espera a la cuenta.
+      expect(voz.verso, isNotNull);
       const golpe = Duration(microseconds: 60000000 ~/ 90);
       for (final palabra in ['3', '2', '1', '¡Tiempo!']) {
         expect(
@@ -366,17 +383,21 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(voz.verso, isNull);
+        expect(voz.turnos, 0);
         await t.pump(golpe ~/ 2);
         await t.pump(golpe ~/ 2);
       }
-      expect(voz.verso, isNotNull);
+      expect(voz.turnos, 1);
       expect(find.text('Línea 1 de 4'), findsOneWidget);
       expect(find.text('11 s'), findsOneWidget);
       await t.pump(golpe * 12);
       expect(find.text('Línea 4 de 4'), findsOneWidget);
       await t.pump(golpe * 4);
       expect(find.text('¡Tiempo!'), findsOneWidget);
+      // Medio golpe de más, por si la rima se estira.
+      expect(voz.cortes, 0);
+      await t.pump(golpe * 0.6);
+      expect(voz.cortes, 1);
 
       // Aunque llegue de corrido, son cuatro y cuatro.
       voz.verso!.complete(cuarteta.replaceAll('\n', ' '));
@@ -389,9 +410,7 @@ void main() {
       await t.pumpAndSettle();
     });
 
-    testWidgets('terminar durante la cuenta no enciende el micrófono', (
-      t,
-    ) async {
+    testWidgets('terminar durante la cuenta apaga el micrófono', (t) async {
       await abrir(t);
       await tocar(t, 'Batallar con la voz');
       await t.pump();
@@ -399,6 +418,7 @@ void main() {
       await t.tap(find.text('Terminar'));
       await t.pump(const Duration(seconds: 5));
       expect(voz.verso, isNull);
+      expect(voz.turnos, 0);
       expect(find.byType(TextField), findsOneWidget);
     });
 
@@ -585,6 +605,16 @@ void main() {
     expect(sinCuenta('3 2 1 tiempo soy el rey'), 'soy el rey');
     expect(sinCuenta('uno tiempo'), '');
     expect(sinCuenta('uno de los dos cae'), 'uno de los dos cae');
+    // Lo que ya se había oído al empezar el turno no es del usuario.
+    expect(
+      sinCuenta('tres dos uno tiempo soy el rey', 'tres dos'),
+      'soy el rey',
+    );
+    expect(
+      sinCuenta('no tiene final soy el rey', 'no tiene final'),
+      'soy el rey',
+    );
+    expect(sinCuenta('tres dos uno', 'tres dos uno'), '');
     expect(sinCuenta('tiempos difíciles'), 'tiempos difíciles');
   });
 

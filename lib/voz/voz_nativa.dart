@@ -2,7 +2,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -41,8 +40,10 @@ class VozNativa implements Voz {
   /// Cierra el turno cuando el usuario se calla.
   Timer? _silencio;
 
-  /// El fin del turno cuando lo marca el reloj.
-  Timer? _reloj;
+  /// Todo lo que oyó el micrófono, y lo que llevaba al empezar el turno.
+  var _crudo = '';
+  String? _antes;
+  var _conReloj = false;
   var _cerrando = false;
 
   /// Vuelve a escuchar si el teléfono cortó a mitad del turno.
@@ -109,35 +110,39 @@ class VozNativa implements Voz {
   }
 
   @override
-  Future<void> contar(Rival rival, Pista pista) async {
+  void preparar(Rival rival, Pista pista) =>
+      unawaited(_estudio.cuenta(rival, pista));
+
+  @override
+  Future<Pulso> contar(Rival rival, Pista pista) async {
     final corte = _corte ??= Completer<void>();
-    var suena = false;
+    // El teléfono no da el reloj de su audio: se cuenta desde que arranca.
+    final reloj = Stopwatch();
+    var espera = 0.0;
+    double pulso() => reloj.elapsedMicroseconds / 1e6 - espera;
     try {
       await (_sonidoListo ??= _prepararSonido());
-      final onda = await _estudio.cuenta(rival, pista).timeout(esperaCuenta);
-      if (corte.isCompleted) return;
+      final onda = await _estudio.cuenta(rival, pista);
+      if (corte.isCompleted) return pulso;
       await _cantante.setSource(
         BytesSource(enWav(onda), mimeType: 'audio/wav'),
       );
-      suena = true;
-    } catch (e) {
-      debugPrint('La cuenta va sin voz: $e');
-    }
-    if (corte.isCompleted) return;
-    final faltan = _suena == pista ? await _faltan() : adelanto;
-    if (corte.isCompleted) return;
-    if (suena) {
+      if (corte.isCompleted) return pulso;
+      espera = _suena == pista ? await _faltan() : adelanto;
+      reloj.start();
       // Si el compás está encima, se pierde solo el aire antes del «tres».
-      final tarde = adelanto - faltan;
+      final tarde = adelanto - espera;
       if (tarde > 0) {
         await _cantante.seek(Duration(milliseconds: (tarde * 1000).round()));
       } else {
         await _esperar(-tarde);
       }
-      if (corte.isCompleted) return;
-      unawaited(_cantante.resume());
+      if (!corte.isCompleted) unawaited(_cantante.resume());
+    } catch (e) {
+      debugPrint('La cuenta no pudo sonar: $e');
+      reloj.start();
     }
-    await _esperar(suena ? min(faltan, adelanto) : faltan);
+    return pulso;
   }
 
   /// Espera [segundos], o hasta que alguien mande callar.
@@ -185,7 +190,7 @@ class VozNativa implements Voz {
       if (corte.isCompleted) return;
       await _cantante.resume();
       alEmpezar?.call();
-      await _esperar(adelanto + versos.length * pista.compas - 0.1);
+      await _esperar(adelanto + versos.length * pista.compas - relevo);
     } catch (e) {
       debugPrint('El rival no pudo rapear: $e');
       if (corte.isCompleted) return;
@@ -236,8 +241,7 @@ class VozNativa implements Voz {
 
   // El oído
 
-  @override
-  Future<void> prepararOido() async {
+  Future<void> _prepararOido() async {
     _estudio.despertar();
     final listo = await _oido.initialize(
       onStatus: (estado) {
@@ -262,30 +266,34 @@ class VozNativa implements Voz {
   @override
   Future<String?> escuchar(
     void Function(String parcial) alOir, {
-    Duration? durante,
+    required bool conReloj,
+    void Function()? alAbrir,
   }) async {
     final verso = _verso = Completer<String?>();
-    _oidoHasta = '';
+    _crudo = _oidoHasta = '';
+    _antes = null;
     _falla = null;
     _cerrando = false;
-    _reloj?.cancel();
-    if (durante != null) _reloj = Timer(durante, cerrarVerso);
+    _conReloj = conReloj;
     try {
-      await prepararOido();
+      await _prepararOido();
       if (verso.isCompleted) return await verso.future;
       final idiomas = await _oido.locales();
       final idioma = elegirVoz(idiomas, (i) => i.localeId)?.localeId;
       Future<void> oir() async {
-        final antes = _oidoHasta;
+        final antes = _crudo;
         await _oido.listen(
           onResult: (r) {
             if (_verso != verso) return;
-            var nuevo = r.recognizedWords.trim();
-            if (antes.isEmpty) nuevo = sinCuenta(nuevo);
+            final nuevo = r.recognizedWords.trim();
             if (nuevo.isEmpty) return;
-            _oidoHasta = antes.isEmpty ? nuevo : '$antes\n$nuevo';
+            _crudo = antes.isEmpty ? nuevo : '$antes\n$nuevo';
+            final previo = _antes;
+            if (previo == null) return;
+            _oidoHasta = sinCuenta(_crudo, previo);
+            if (_oidoHasta.isEmpty) return;
             alOir(_oidoHasta);
-            if (durante != null || _cerrando) return;
+            if (_conReloj || _cerrando) return;
             _silencio?.cancel();
             _silencio = Timer(pausaDeCierre, cerrarVerso);
           },
@@ -301,17 +309,23 @@ class VozNativa implements Voz {
 
       _seguir = oir;
       await oir();
+      alAbrir?.call();
     } on FallaDeVoz {
       _verso = null;
-      _reloj?.cancel();
       rethrow;
     } catch (e) {
       debugPrint('No se pudo escuchar: $e');
       _verso = null;
-      _reloj?.cancel();
       throw const FallaDeVoz(Falla.servicio);
     }
     return verso.future;
+  }
+
+  @override
+  void tuTurno() {
+    if (_verso == null || _antes != null) return;
+    _antes = _crudo;
+    if (!_conReloj) _silencio = Timer(esperaSinVoz, cerrarVerso);
   }
 
   /// El teléfono dejó de escuchar. Si el turno sigue abierto, se reanuda.
@@ -320,7 +334,8 @@ class VozNativa implements Voz {
     if (_verso == null || _reanudando) return;
     final seguir = _seguir;
     final sigue =
-        (_reloj?.isActive ?? false) ||
+        _conReloj ||
+        _antes == null ||
         _oidoHasta.isNotEmpty && (_silencio?.isActive ?? false);
     if (_cerrando || seguir == null || !sigue) return _terminar();
     _reanudando = true;
@@ -342,7 +357,6 @@ class VozNativa implements Voz {
 
   void _terminar() {
     _silencio?.cancel();
-    _reloj?.cancel();
     _seguir = null;
     final verso = _verso;
     if (verso == null || verso.isCompleted) return;
@@ -361,7 +375,6 @@ class VozNativa implements Voz {
   void cerrarVerso() {
     if (_verso == null || _cerrando) return;
     _cerrando = true;
-    _reloj?.cancel();
     _silencio?.cancel();
     // Al apagarse entrega las últimas palabras y avisa.
     _silencio = Timer(esperaFinal, _terminar);

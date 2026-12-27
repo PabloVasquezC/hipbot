@@ -26,8 +26,59 @@ const adelanto = 0.3;
 const textoCuenta = 'tres dos uno tiempo';
 const lugaresCuenta = [0.0, 4.0, 8.0, 10.0, 12.0, 14.0];
 
-/// Lo más que se espera a la voz de la cuenta. Si no llega, se ve sin oírse.
+/// Lo que falta para el compás siguiente cuando el rival pasa el turno. Su última
+/// sílaba ya sonó, y alcanza para programar la cuenta.
+const relevo = 0.35;
+
+/// Lo más que se espera a la voz de la cuenta. Si no llega, van solo las
+/// baquetas.
 const esperaCuenta = Duration(milliseconds: 2500);
+
+final _antesDeVocal = RegExp(r'^[^aeiouAIOWY]*');
+
+/// Lo que la vocal de [silaba] va después de su golpe, en segundos.
+///
+/// Una sílaba se siente a tiempo un poco antes de su vocal, y más antes mientras
+/// más larga es su consonante: el «tiem» de «tiempo» suena desde la i. Es la
+/// regla de los centros perceptuales de Marcus (1981): cerca de un tercio de la
+/// consonante. Los largos son los de api/voz.py.
+double ataque(String silaba) {
+  final consonantes = _antesDeVocal.stringMatch(silaba)!.replaceAll('ˈ', '');
+  var largo = 0.0;
+  for (final sonido in consonantes.split('')) {
+    largo += switch (sonido) {
+      'ɾ' => 0.025,
+      's' || 'ʧ' || 'f' || 'x' || 'r' => 0.075,
+      _ => 0.05,
+    };
+  }
+  return 0.35 * largo;
+}
+
+/// Un golpe de baquetas en cada tiempo del compás, que empieza en [adelanto].
+/// El ataque es seco: marca el tiempo mejor que una voz.
+Float32List baquetas(Pista pista) {
+  final salida = Float32List(((adelanto + pista.compas + 0.7) * hzVoz).ceil());
+  for (var golpe = 0; golpe < 4; golpe++) {
+    final desde = ((adelanto + golpe * 4 * pista.semicorchea) * hzVoz).round();
+    for (var i = 0; i < hzVoz ~/ 12; i++) {
+      final t = i / hzVoz;
+      salida[desde + i] =
+          0.35 *
+          exp(-t * 90) *
+          (sin(2 * pi * 2400 * t) + 0.6 * sin(2 * pi * 3700 * t));
+    }
+  }
+  return salida;
+}
+
+extension on Float32List {
+  void sumar(Float32List otra) {
+    for (var i = 0; i < min(length, otra.length); i++) {
+      this[i] += otra[i];
+    }
+  }
+}
 
 /// Un verso dicho y el segundo en que empieza la vocal de cada sílaba.
 class Toma {
@@ -75,9 +126,11 @@ class Estudio {
     final salida = Float32List(
       ((adelanto + pista.compas + 0.7) * hzVoz).ceil(),
     );
+    final silabas = cantar(palabras(verso));
+    final sonidos = fonetico(silabas);
     ajustar(_afinar(toma, rival.tono), [
-      for (final l in donde ?? lugares(cantar(palabras(verso))))
-        adelanto + pista.momento(l),
+      for (final (i, l) in (donde ?? lugares(silabas)).indexed)
+        adelanto + pista.momento(l) + ataque(sonidos[i]),
     ], salida);
     if (rival.metal) _metalizar(salida);
     return salida;
@@ -85,23 +138,29 @@ class Estudio {
 
   final _cuentas = <(Rival, Pista), Future<Float32List>>{};
 
-  /// «Tres, dos, uno, ¡tiempo!», una palabra por golpe. Empieza en [adelanto],
-  /// como un verso.
-  Future<Float32List> cuenta(Rival rival, Pista pista) {
+  /// «Tres, dos, uno, ¡tiempo!», una palabra por golpe y con baquetas. Empieza en
+  /// [adelanto], como un verso. Si la voz no llega pronto, van solo las
+  /// baquetas.
+  Future<Float32List> cuenta(Rival rival, Pista pista) async {
     final clave = (rival, pista);
     final cuenta = _cuentas[clave] ??= grabar(
       textoCuenta,
       rival,
       pista,
       lugaresCuenta,
-    );
+    ).then((onda) => onda..sumar(baquetas(pista)));
     cuenta.then(
       (_) {},
       onError: (_) {
         _cuentas.remove(clave);
       },
     );
-    return cuenta;
+    try {
+      return await cuenta.timeout(esperaCuenta);
+    } catch (e) {
+      debugPrint('La cuenta va sin voz: $e');
+      return baquetas(pista);
+    }
   }
 
   Future<Toma> _toma(String verso, String voz, [List<double>? donde]) {
@@ -186,6 +245,15 @@ void ajustar(Toma toma, List<double> metas, Float32List salida) {
   // Tramos de salida en que la voz calla, porque la sílaba ya terminó.
   final pausas = <(double, double)>[];
   for (var i = 0; i < v.length; i++) {
+    if (i > 0) {
+      // La consonante no se estira, para que ataque firme: se estira la vocal.
+      final pausa = pausas.isNotEmpty && pausas.last.$2 > metas[i - 1];
+      final corta = min(
+        0.08,
+        0.4 * min(v[i] - v[i - 1], metas[i] - metas[i - 1]),
+      );
+      if (!pausa) puntos.add((metas[i] - corta, v[i] - corta));
+    }
     puntos.add((metas[i], v[i]));
     if (i == ultima) break;
     final suyo = v[i + 1] - v[i], pedido = metas[i + 1] - metas[i];

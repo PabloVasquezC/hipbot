@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../tema.dart';
@@ -7,10 +8,18 @@ import '../tema.dart';
 /// El reloj del turno: «3, 2, 1, ¡Tiempo!» y después una barra por línea, que se
 /// llena en un compás, con los segundos que quedan.
 class Marcha extends StatelessWidget {
-  const Marcha(this.reloj, {super.key, required this.lineas});
+  const Marcha(
+    this.golpes, {
+    super.key,
+    required this.golpe,
+    required this.lineas,
+  });
 
-  /// Va de 0 a 1 en un compás de cuenta más uno por línea.
-  final AnimationController reloj;
+  /// Los golpes que se han oído desde el «tres», o null si aún no se cuenta.
+  final ValueListenable<double?> golpes;
+
+  /// Lo que dura un golpe.
+  final Duration golpe;
 
   /// Cero si después de la cuenta el turno no tiene límite.
   final int lineas;
@@ -20,15 +29,13 @@ class Marcha extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Colores.de(context);
-    return AnimatedBuilder(
-      animation: reloj,
-      builder: (_, _) {
-        final compas = reloj.value * (1 + lineas);
+    return ValueListenableBuilder(
+      valueListenable: golpes,
+      builder: (_, van, _) {
+        final compas = (van ?? -1) / 4;
         if (compas < 1) {
           // Antes de sonar, la cuenta espera sin mostrar nada.
-          final palabra = reloj.isAnimating
-              ? _cuenta[min(3, (compas * 4).floor())]
-              : '';
+          final palabra = compas < 0 ? '' : _cuenta[(compas * 4).floor()];
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Semantics(
@@ -47,10 +54,10 @@ class Marcha extends StatelessWidget {
           );
         }
         if (lineas == 0) return const SizedBox.shrink();
-        final van = compas - 1;
-        final linea = min(lineas, van.floor() + 1);
-        final total = (reloj.duration ?? Duration.zero).inMilliseconds / 1000;
-        final quedan = ((1 - reloj.value) * total).ceil();
+        final hechas = compas - 1;
+        final linea = min(lineas, hechas.floor() + 1);
+        final faltan = max(0, lineas - hechas) * 4 * golpe.inMicroseconds / 1e6;
+        final quedan = faltan.ceil();
         // En la última línea el reloj avisa con color.
         final color = linea == lineas ? c.rima : c.tinta;
         return Padding(
@@ -84,7 +91,7 @@ class Marcha extends StatelessWidget {
                   for (var i = 0; i < lineas; i++)
                     Expanded(
                       child: LinearProgressIndicator(
-                        value: (van - i).clamp(0, 1),
+                        value: (hechas - i).clamp(0, 1),
                         minHeight: 8,
                         color: color,
                         backgroundColor: c.borde,

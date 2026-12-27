@@ -61,6 +61,26 @@ void main() {
     );
   });
 
+  test('las baquetas marcan los cuatro golpes, aunque falte la voz', () async {
+    final estudio = Estudio(MockClient((_) async => http.Response('', 500)));
+    for (final pista in Pista.values) {
+      final onda = await estudio.cuenta(Rival.dora, pista);
+      for (var golpe = 0; golpe < 4; golpe++) {
+        final c = ((adelanto + golpe * 60 / pista.bpm) * hzVoz).round();
+        double pico(int a, int b) =>
+            onda.sublist(a, b).fold(0, (p, v) => max(p, v.abs()));
+        expect(pico(c - 1500, c), 0, reason: '$pista $golpe');
+        expect(pico(c, c + 120), greaterThan(0.2), reason: '$pista $golpe');
+      }
+    }
+  });
+
+  test('una consonante larga entra antes de su golpe', () {
+    expect(ataque('ˈu'), 0);
+    expect(ataque('ðˈos'), closeTo(0.0175, 1e-9));
+    expect(ataque('tjˈem'), closeTo(0.035, 1e-9));
+  });
+
   test('ajustar pone cada vocal en su segundo', () {
     // Tres pulsos en vez de vocales, a destiempo.
     final salida = Float32List(hzVoz * 2);
@@ -100,7 +120,7 @@ void main() {
         'lugares': lugares('rimo contigo'),
         'golpe': false,
       });
-      _hayPulso(onda, adelanto + Pista.boombap.momento(12));
+      _hayPulso(onda, adelanto + Pista.boombap.momento(12) + ataque('tˈi'));
     });
 
     test('un verso que falló se vuelve a pedir', () async {
