@@ -3,9 +3,13 @@
 library;
 
 import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart' show Widget;
 
 import 'pistas.dart';
 import 'rivales.dart';
+import 'tempo.dart';
 import 'voz_nativa.dart' if (dart.library.js_interop) 'voz_web.dart';
 
 /// Por qué no se pudo escuchar al usuario.
@@ -42,9 +46,38 @@ abstract class Voz {
   bool get puedeEscuchar;
 
   /// Pone [pista] a sonar en bucle, siempre al mismo volumen. En la web hay que
-  /// llamarla al tocar algo, porque el navegador no deja sonar nada antes.
-  Future<void> sonarPista(Pista pista);
+  /// llamarla al tocar algo, porque el navegador no deja sonar nada antes. Si ya
+  /// suena y solo le cambió el ritmo, la ajusta sin cortarla.
+  ///
+  /// Falso si no pudo: un video de YouTube puede exigir que toquen su play.
+  Future<bool> sonarPista(Pista pista);
   void pararPista();
+
+  /// El segundo de la pista que se está oyendo, o null si no suena.
+  double? get avance;
+
+  /// Marca con baquetas cada golpe de la pista, más agudo en el uno.
+  set marcarGolpes(bool valor);
+  bool get puedeMarcarGolpes;
+
+  /// Oye una grabación del usuario para buscarle el ritmo. Null si no la puede
+  /// abrir: en los teléfonos el ritmo lo marca el usuario.
+  Future<Huella?> leerPista(Uint8List bytes);
+
+  /// Guarda en el dispositivo la grabación de la pista [id].
+  Future<void> guardarPista(String id, Uint8List bytes);
+
+  /// Borra las grabaciones guardadas, menos las de [ids].
+  Future<void> conservarPistas(Set<String> ids);
+
+  /// Si puede usar videos de YouTube, con su reproductor oficial.
+  bool get puedeYoutube;
+
+  /// El reproductor de [pista], que tiene que verse mientras suena.
+  Widget? video(Pista pista);
+
+  /// Cómo se llama el video, cuando ya cargó.
+  String? get tituloDelVideo;
 
   /// Va pidiendo la voz de la cuenta, para que esté lista al empezar.
   void preparar(Rival rival, Pista pista);

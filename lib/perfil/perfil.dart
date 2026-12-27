@@ -67,6 +67,7 @@ class Perfil extends ChangeNotifier {
   final _rimas = <RimaGuardada>[];
   Rival _rival = Rival.hipbot;
   Pista _pista = Pista.boombap;
+  final _pistas = <Pista>[];
 
   /// Nombre de MC, o vacío si todavía no eligió uno.
   String get nombre => _nombre;
@@ -75,6 +76,9 @@ class Perfil extends ChangeNotifier {
   /// Contra quién y sobre qué pista batalló la última vez.
   Rival get rival => _rival;
   Pista get pista => _pista;
+
+  /// Las pistas que trajo el usuario. El sonido de los archivos lo guarda la voz.
+  List<Pista> get pistas => List.unmodifiable(_pistas);
   int get versos => _versos;
 
   /// Cuántos versos cerró con cada tipo de palabra.
@@ -97,7 +101,8 @@ class Perfil extends ChangeNotifier {
       _versos == 0 &&
       _lecciones.isEmpty &&
       _etapas.isEmpty &&
-      _rimas.isEmpty;
+      _rimas.isEmpty &&
+      _pistas.isEmpty;
 
   set nombre(String valor) {
     _nombre = valor.trim();
@@ -111,6 +116,19 @@ class Perfil extends ChangeNotifier {
 
   set pista(Pista valor) {
     _pista = valor;
+    _cambio();
+  }
+
+  /// Suma una pista del usuario, o cambia la que tenga su mismo id, y la elige.
+  void guardarPista(Pista pista) {
+    final lugar = _pistas.indexWhere((p) => p.id == pista.id);
+    lugar < 0 ? _pistas.add(pista) : _pistas[lugar] = pista;
+    this.pista = pista;
+  }
+
+  void quitarPista(String id) {
+    _pistas.removeWhere((p) => p.id == id);
+    if (_pista.id == id) _pista = Pista.boombap;
     _cambio();
   }
 
@@ -167,6 +185,7 @@ class Perfil extends ChangeNotifier {
     _lecciones.clear();
     _etapas.clear();
     _rimas.clear();
+    _pistas.clear();
     _rival = Rival.hipbot;
     _pista = Pista.boombap;
   }
@@ -182,7 +201,13 @@ class Perfil extends ChangeNotifier {
     // Los perfiles anteriores a la versión 1.4.0 no traen etapas.
     _etapas.addAll((d['etapas'] as Map? ?? const {}).cast<String, int>());
     _rival = Rival.values.asNameMap()[d['rival']] ?? _rival;
-    _pista = Pista.values.asNameMap()[d['pista']] ?? _pista;
+    // Los anteriores a la 1.13.0 no traen pistas propias.
+    for (final p in d['pistas'] as List? ?? const []) {
+      _pistas.add(Pista.leer(p as Map<String, dynamic>));
+    }
+    for (final p in [...Pista.values, ..._pistas]) {
+      if (p.id == d['pista']) _pista = p;
+    }
     for (final r in d['rimas'] as List) {
       _rimas.add(
         RimaGuardada(r['texto'] as String, delBot: r['delBot'] as bool),
@@ -205,7 +230,8 @@ class Perfil extends ChangeNotifier {
             'lecciones': _lecciones.toList(),
             'etapas': _etapas,
             'rival': _rival.name,
-            'pista': _pista.name,
+            'pista': _pista.id,
+            'pistas': [for (final p in _pistas) p.anotar()],
             'rimas': [
               for (final r in _rimas) {'texto': r.texto, 'delBot': r.delBot},
             ],

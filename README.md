@@ -104,7 +104,17 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   ([WebKit 321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Por eso hay un
   tope de espera, y el texto siempre está disponible.
 - `assets/pistas` se genera con `herramientas/crear_pistas.py`, sin muestras de
-  terceros. El tempo y el swing de cada una están también en `lib/voz/pistas.dart`.
+  terceros: dieciséis compases en cuatro partes que van cambiando. El tempo y el swing de
+  cada una están también en `lib/voz/pistas.dart`.
+- El usuario puede traer su pista (`lib/widgets/selector_pistas.dart`). De un archivo,
+  `lib/voz/tempo.dart` saca el tempo y el primer golpe del compás, siempre que el tempo
+  no cambie. En `lib/pantallas/ajustar_pista.dart` se comprueba con baquetas y se corrige
+  con toques. El archivo queda en el dispositivo. En los teléfonos la app no puede
+  analizarlo, y el pulso se marca con toques.
+- Un link de YouTube suena en su reproductor oficial (`lib/voz/youtube_web.dart`), solo en
+  la web. Sus condiciones piden que el video se vea, sin nada encima, y no dejan sacar el
+  audio: el pulso lo marca el usuario. La voz sigue el reloj del video. Si el video se
+  corta o vuelve a empezar, el compás se pierde un momento.
 - La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
   2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
 

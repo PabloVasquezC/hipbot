@@ -19,6 +19,7 @@ import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/marcha.dart';
 import '../widgets/rapero.dart';
+import '../widgets/selector_pistas.dart';
 import '../widgets/verso.dart';
 
 /// Un turno: lo que tiró el usuario y lo que contestó el bot.
@@ -95,6 +96,9 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   /// Lo que dura un golpe de la pista, desde que de verdad empezó a sonar.
   Duration? _golpe;
 
+  /// Se está ajustando una pista en otra pantalla, que muestra su propio video.
+  var _ajustando = false;
+
   /// El usuario apagó la pista: la batalla hablada va sin ella.
   var _sinPista = false;
 
@@ -128,6 +132,9 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     super.initState();
     _ciclo = AppLifecycleListener(onHide: _silencio);
     if (widget.activa) _prepararCuenta();
+    unawaited(
+      _voz.conservarPistas({for (final p in widget.perfil.pistas) p.id}),
+    );
   }
 
   @override
@@ -245,8 +252,15 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
 
   Future<void> _ponerPista() {
     final pista = _pista;
-    final suena = _voz.sonarPista(pista).then((_) {
+    final suena = _voz.sonarPista(pista).then((sono) {
       if (!mounted || !_pistaSuena || pista != _pista) return;
+      if (!sono) {
+        return _silencio(
+          pista.youtube == null
+              ? 'No pude poner ${pista.nombre}. Elige otra pista.'
+              : 'El video no partió. Toca su play y prueba de nuevo.',
+        );
+      }
       setState(() => _golpe = _unGolpe);
     });
     setState(() {
@@ -274,7 +288,10 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   /// Elige la pista y la deja sonando, para oír cómo es.
   void _elegirPista(Pista pista) {
     _interrumpir();
-    widget.perfil.pista = pista;
+    setState(() {
+      _aviso = null;
+      widget.perfil.pista = pista;
+    });
     _prepararCuenta();
     _sinPista = false;
     unawaited(_ponerPista());
@@ -545,6 +562,10 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                 ),
               ),
             ),
+            // YouTube pide que el video se vea mientras suena.
+            if (!_ajustando)
+              if (_voz.video(_pista) case final video?)
+                SizedBox(height: 202, child: video),
             Expanded(
               child: SafeArea(
                 top: false,
@@ -609,7 +630,10 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   /// la cara y deja leer.
   Widget _rapero(double alto, Animation<double> pulso) => AnimatedContainer(
     duration: const Duration(milliseconds: 200),
-    height: alto < 480 || _turnos.any((t) => t.lineas.length > 1)
+    height:
+        alto < 480 ||
+            _pista.youtube != null ||
+            _turnos.any((t) => t.lineas.length > 1)
         ? 96
         : min(270, alto * 0.32),
     child: Rapero(rival: _rival, hablando: _hablando, pulso: pulso),
@@ -727,30 +751,6 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     ),
   );
 
-  Widget _pistas(Colores c) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final p in Pista.values)
-        ChoiceChip(
-          label: Text(p.nombre),
-          selected: p == _pista,
-          onSelected: (_) => _elegirPista(p),
-          showCheckmark: false,
-          backgroundColor: c.fondo,
-          selectedColor: c.acento,
-          side: BorderSide(color: c.borde, width: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-          labelStyle: TextStyle(
-            fontFamily: 'Rubik',
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: p == _pista ? c.sobreAcento : c.tinta,
-          ),
-        ),
-    ],
-  );
-
   /// Botones para elegir una de pocas opciones.
   Widget _opciones<T>(
     Colores c, {
@@ -850,7 +850,15 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
             ),
           ),
         _titulo(c, 'Pista'),
-        _pistas(c),
+        SelectorDePistas(
+          perfil: widget.perfil,
+          voz: _voz,
+          alElegir: _elegirPista,
+          alAjustar: (ajustando) {
+            if (ajustando) _silencio();
+            setState(() => _ajustando = ajustando);
+          },
+        ),
         const SizedBox(height: 20),
         if (_voz.puedeEscuchar) ...[
           FilledButton.icon(
