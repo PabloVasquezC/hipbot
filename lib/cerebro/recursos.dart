@@ -7,6 +7,7 @@ library;
 import 'dart:math';
 
 import 'fonetica.dart';
+import 'temas.dart';
 
 /// Lo que el cerebro entendió de la línea del usuario.
 class Lectura {
@@ -41,10 +42,11 @@ class Propuesta {
       sonido = r.sonido,
       cierre = r.cierre,
       molde = null,
+      apertura = null,
       _texto = r.texto;
 
-  /// La frase con hueco [m] rellenada con [e].
-  Propuesta.molde(Molde m, Entrada e, this.puntos, this.rima)
+  /// La frase con hueco [m] rellenada con [e], detrás de la [apertura] si hay.
+  Propuesta.molde(Molde m, Entrada e, this.puntos, this.rima, [this.apertura])
     : palabraFinal = e.palabra,
       sonido = e.sonido,
       cierre = m.cierreCon(e),
@@ -59,11 +61,18 @@ class Propuesta {
 
   /// La frase con hueco de la que salió, o null si es un remate.
   final String? molde;
+
+  /// El comienzo que nombra el tema de la batalla.
+  final String? apertura;
   final String? _texto;
 
   // Se proponen miles y se dicen pocas: la frase se arma al pedirla.
   late final String texto =
-      _texto ?? molde!.replaceFirst(RegExp(r'\{\w+\}'), palabraFinal);
+      _texto ??
+      [
+        ?apertura,
+        molde!.replaceFirst(RegExp(r'\{\w+\}'), palabraFinal),
+      ].join(' ');
 }
 
 typedef Remate = ({
@@ -106,6 +115,9 @@ class Molde {
 class Saber {
   final List<Remate> remates = [];
   final Map<String, List<Molde>> moldes = {};
+
+  /// Los moldes que van detrás de una apertura.
+  final Map<String, List<Molde>> colas = {};
   final Map<String, List<Entrada>> porConsonante = {};
   final Map<String, List<Entrada>> porAsonante = {};
 
@@ -190,3 +202,73 @@ const recursos = <Recurso>[
   RimaEsdrujula(85),
   Rima(TipoRima.asonante, 30),
 ];
+
+/// Lo que el bot sabe decir de un [Motivo], ordenado para buscar rimas.
+class SaberDeMotivo {
+  SaberDeMotivo(this.motivo, this.remates, this.entradas);
+
+  final Motivo motivo;
+  final List<Remate> remates;
+  final List<Entrada> entradas;
+}
+
+/// Versos que hablan de un motivo, con la misma rima que daría [Rima].
+class RimaConMotivo extends Recurso {
+  const RimaConMotivo(this.tema, this.apertura);
+
+  final SaberDeMotivo tema;
+
+  /// Con cuál de sus aperturas empiezan los versos armados.
+  final String apertura;
+
+  /// Hablar del motivo vale más que la rima consonante, y menos que respetar
+  /// las vocales y el acento del usuario.
+  static const _base = 180.0;
+
+  @override
+  Iterable<Propuesta> proponer(Lectura lectura, Saber saber) sync* {
+    final suyo = lectura.sonido;
+    final esdrujula = suyo.acentuacion.index >= Acentuacion.esdrujula.index;
+    TipoRima? tipo(Sonido s) {
+      if (s.consonante == suyo.consonante) return TipoRima.consonante;
+      final asonante =
+          s.asonante == suyo.asonante ||
+          esdrujula && s.vocalesFinales == suyo.vocalesFinales;
+      return asonante ? TipoRima.asonante : null;
+    }
+
+    double base(TipoRima t) => t == TipoRima.consonante ? _base + 70 : _base;
+
+    for (final r in tema.remates) {
+      if (tipo(r.sonido) case final t?) {
+        yield Propuesta.remate(r, base(t) + 40, t);
+      }
+    }
+    for (final e in tema.entradas) {
+      if (tipo(e.sonido) case final t?) {
+        for (final m in saber.moldes[e.clase] ?? const <Molde>[]) {
+          yield Propuesta.molde(m, e, base(t) + 20, t);
+        }
+        // «Desde mi barco te quito el barco» no.
+        if (palabras(apertura).contains(e.palabra)) continue;
+        for (final m in saber.colas[e.clase] ?? const <Molde>[]) {
+          yield Propuesta.molde(m, e, base(t) + 30, t, apertura);
+        }
+      }
+    }
+    final comunes = {
+      ...?saber.porConsonante[suyo.consonante],
+      ...?saber.porAsonante[suyo.asonante],
+      if (esdrujula) ...?saber.porVocales[suyo.vocalesFinales],
+    };
+    for (final e in comunes) {
+      final t = tipo(e.sonido)!;
+      var puntos = base(t) - min(14, e.puesto / 90);
+      // «Tu rima trajo» queda en el aire: mejor un nombre, si lo hay.
+      if (const {'v3', 'vi', 'vp'}.contains(e.clase)) puntos -= 80;
+      for (final m in saber.colas[e.clase] ?? const <Molde>[]) {
+        yield Propuesta.molde(m, e, puntos, t, apertura);
+      }
+    }
+  }
+}
