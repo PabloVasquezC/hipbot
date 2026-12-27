@@ -196,13 +196,15 @@ class VozWeb implements Voz {
     final corte = _corte ??= Completer<void>();
     // Sin pista, el rival lleva su propio compás.
     final entrada = audio.currentTime + faltan;
-    final inicio = _suena == pista ? _inicio : entrada;
-    double comienzo(int compas) => inicio + compas * pista.compas;
+    final conPista = _suena == pista;
+    // Se lee cada vez, porque el inicio de la pista se puede corregir.
+    double inicio() => conPista ? _inicio : entrada;
+    double comienzo(int compas) => inicio() + compas * pista.compas;
     Pulso desde(int compas) =>
         () => audio.currentTime - _retraso - comienzo(compas);
 
     // Lo que falta es aproximado: se busca el primer golpe de ese compás.
-    var libre = ((entrada - inicio) / pista.compas - 0.35).ceil();
+    var libre = ((entrada - inicio()) / pista.compas - 0.35).ceil();
     var suena = false;
     for (var i = 0; ; i++) {
       final texto = await Future.any([
@@ -226,11 +228,11 @@ class VozWeb implements Voz {
         alEmpezar = null;
         await decir(texto);
         if (corte.isCompleted) return () => -1.0;
-        libre = ((audio.currentTime - inicio) / pista.compas).ceil();
+        libre = ((audio.currentTime - inicio()) / pista.compas).ceil();
         suena = false;
         continue;
       }
-      final pronto = audio.currentTime + 0.05 + adelanto - inicio;
+      final pronto = audio.currentTime + 0.05 + adelanto - inicio();
       final compas = max((pronto / pista.compas).ceil(), libre);
       final sonido = audio.createBuffer(1, onda.length, hzVoz)
         ..copyToChannel(onda.toJS, 0);
