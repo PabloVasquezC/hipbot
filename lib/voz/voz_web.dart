@@ -454,17 +454,24 @@ class VozWeb implements Voz {
   }) async {
     final audio = _despertar();
     final corte = _corte ??= Completer<void>();
-    // Sin pista, el rival lleva su propio compás.
     final entrada = audio.currentTime + faltan;
-    final conPista = _suena == pista;
-    // Se lee cada vez, porque el inicio de la pista se puede corregir.
-    double inicio() => conPista ? _inicio : entrada;
-    double comienzo(int compas) => inicio() + compas * pista.compas;
-    Pulso desde(int compas) =>
-        () => audio.currentTime - _retraso - comienzo(compas);
+    Pulso desde(double golpe) =>
+        () => audio.currentTime - _retraso - golpe;
 
-    // Lo que falta es aproximado: se busca el primer golpe de ese compás.
-    var libre = ((entrada - inicio()) / pista.compas - 0.35).ceil();
+    // El instante del próximo compás libre. Sin pista, el rival lleva el suyo.
+    var libre = entrada;
+    if (_suena == pista) {
+      // Lo que falta es aproximado: se busca el primer golpe de ese compás.
+      final van = ((entrada - _inicio) / pista.compas - 0.35).ceil();
+      libre = _inicio + van * pista.compas;
+    }
+    // Se vuelve a calzar en cada verso, porque un video puede correrse o saltar.
+    void calzar() {
+      if (_suena != pista) return;
+      final van = ((libre - _inicio) / pista.compas).round();
+      libre = _inicio + van * pista.compas;
+    }
+
     var suena = false;
     for (var i = 0; ; i++) {
       final texto = await Future.any([
@@ -482,29 +489,34 @@ class VozWeb implements Voz {
       if (corte.isCompleted) return () => -1.0;
       if (onda == null) {
         // Sin grabación, al menos que se oiga lo que dice.
-        await _esperar(comienzo(libre) - audio.currentTime);
+        await _esperar(libre - audio.currentTime);
         if (corte.isCompleted) return () => -1.0;
         alEmpezar?.call(desde(libre));
         alEmpezar = null;
         await decir(texto);
         if (corte.isCompleted) return () => -1.0;
-        libre = ((audio.currentTime - inicio()) / pista.compas).ceil();
+        while (libre < audio.currentTime) {
+          libre += pista.compas;
+        }
         suena = false;
         continue;
       }
-      final pronto = audio.currentTime + 0.05 + adelanto - inicio();
-      final compas = max((pronto / pista.compas).ceil(), libre);
+      calzar();
+      while (libre < audio.currentTime + 0.05 + adelanto) {
+        libre += pista.compas;
+      }
+      final entra = libre;
       final sonido = audio.createBuffer(1, onda.length, hzVoz)
         ..copyToChannel(onda.toJS, 0);
-      _versos.add(_conectar(sonido, 1)..start(comienzo(compas) - adelanto));
-      libre = compas + 1;
+      _versos.add(_conectar(sonido, 1)..start(entra - adelanto));
+      libre += pista.compas;
       suena = true;
       if (alEmpezar != null) {
         final avisar = alEmpezar;
         alEmpezar = null;
         unawaited(
-          _esperar(comienzo(compas) - adelanto - audio.currentTime).then((_) {
-            if (!corte.isCompleted) avisar(desde(compas));
+          _esperar(entra - adelanto - audio.currentTime).then((_) {
+            if (!corte.isCompleted) avisar(desde(entra));
           }),
         );
       }
@@ -512,7 +524,7 @@ class VozWeb implements Voz {
       await Future<void>.delayed(Duration.zero);
       if (corte.isCompleted) return () => -1.0;
     }
-    if (suena) await _esperar(comienzo(libre) - relevo - audio.currentTime);
+    if (suena) await _esperar(libre - relevo - audio.currentTime);
     if (!corte.isCompleted) _versos.clear();
     return desde(libre);
   }
