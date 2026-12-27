@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/aprende/lecciones.dart';
@@ -9,6 +10,7 @@ import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
+import 'package:hipbot/voz/tempo.dart';
 import 'package:hipbot/voz/voz.dart';
 import 'package:hipbot/widgets/rapero.dart';
 import 'package:hipbot/widgets/consigna.dart';
@@ -36,9 +38,43 @@ class VozFalsa implements Voz {
   @override
   var puedeEscuchar = true;
   @override
-  Future<void> sonarPista(Pista p) async => pista = p;
+  Future<bool> sonarPista(Pista p) async {
+    if (sinPista) return false;
+    pista = p;
+    desdePista ??= ahora();
+    return true;
+  }
+
+  /// El navegador no dejó sonar la pista.
+  var sinPista = false;
+  DateTime? desdePista;
+  final guardadas = <String>{};
   @override
-  void pararPista() => pista = null;
+  double? get avance => pista == null
+      ? null
+      : ahora().difference(desdePista!).inMicroseconds / 1e6;
+  @override
+  bool marcarGolpes = false;
+  @override
+  bool get puedeMarcarGolpes => true;
+  Huella? huella;
+  @override
+  Future<Huella?> leerPista(Uint8List bytes) async => huella;
+  @override
+  Future<void> guardarPista(String id, Uint8List bytes) async =>
+      guardadas.add(id);
+  @override
+  Future<void> conservarPistas(Set<String> ids) async =>
+      guardadas.retainAll(ids);
+  @override
+  bool get puedeYoutube => true;
+  @override
+  Widget? video(Pista pista) =>
+      pista.youtube == null ? null : Placeholder(key: ValueKey(pista.youtube!));
+  @override
+  String? tituloDelVideo;
+  @override
+  void pararPista() => pista = desdePista = null;
   @override
   void preparar(Rival rival, Pista pista) {}
   @override
@@ -556,6 +592,76 @@ void main() {
         );
       }
       expect(find.byType(Retrato), findsNWidgets(Rival.values.length));
+    });
+
+    testWidgets('un link de YouTube pide marcar el pulso y queda guardado', (
+      t,
+    ) async {
+      await abrir(t);
+      Future<void> tocar(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await tocar(find.text('Usar un link de YouTube'));
+      final link = find.widgetWithText(TextField, 'Link del video');
+      await t.enterText(link, 'hola');
+      await tocar(find.text('Usar'));
+      expect(find.textContaining('no parece un link'), findsOneWidget);
+      await t.enterText(link, 'https://youtu.be/M7lc1UVf-VE?t=3');
+      await tocar(find.text('Usar'));
+
+      // El video se ve, y sin pulso no se puede usar.
+      expect(find.byKey(const ValueKey('M7lc1UVf-VE')), findsOneWidget);
+      expect(find.text('Falta el pulso'), findsOneWidget);
+      voz.tituloDelVideo = 'Base de rap 92.5 BPM';
+      await t.tap(find.text('Escuchar'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 1000));
+      for (var i = 0; i < 12; i++) {
+        await t.tap(find.textContaining(RegExp('Toca aquí|Sigue|toques. M')));
+        await t.pump(const Duration(milliseconds: 650));
+      }
+      await t.pump(const Duration(seconds: 3));
+      expect(voz.marcarGolpes, isTrue);
+      await t.ensureVisible(find.text('Usar esta pista'));
+      await t.pump();
+      await t.tap(find.text('Usar esta pista'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+
+      final pista = perfil.pista;
+      expect(
+        (pista.nombre, pista.youtube, pista.bpm),
+        ('Base de rap 92.5 BPM', 'M7lc1UVf-VE', 92.5),
+      );
+      // El primer toque fue en el segundo uno.
+      final resto = (1 - pista.primerGolpe) % pista.compas;
+      expect(min(resto, pista.compas - resto), lessThan(0.03));
+      expect(voz.pista, pista);
+      expect(voz.marcarGolpes, isFalse);
+      expect(find.byKey(const ValueKey('M7lc1UVf-VE')), findsOneWidget);
+      await t.tap(find.byTooltip('Apagar la pista'));
+      await t.pump();
+    });
+
+    testWidgets('si la pista no suena, lo dice y no sigue', (t) async {
+      perfil.guardarPista(
+        const Pista.propia(
+          id: 'x',
+          nombre: 'Mía',
+          bpm: 90,
+          youtube: 'M7lc1UVf-VE',
+        ),
+      );
+      voz.sinPista = true;
+      await abrir(t);
+      await t.tap(find.byTooltip('Poner la pista'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Toca su play'), findsOneWidget);
+      expect(find.byTooltip('Poner la pista'), findsOneWidget);
     });
 
     testWidgets('se elige rival y pista, y quedan guardados', (t) async {

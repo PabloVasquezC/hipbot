@@ -2,15 +2,19 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Widget;
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import 'pistas.dart';
 import 'rapeo.dart';
 import 'rivales.dart';
+import 'tempo.dart';
 import 'voz.dart';
 
 Voz crearVoz() => VozNativa();
@@ -28,6 +32,10 @@ class VozNativa implements Voz {
   Future<void>? _sonidoListo;
   Pista? _suena;
   Pista? _pedida;
+
+  /// La última posición que avisó el teléfono, y cuánto hace.
+  var _posicion = 0.0;
+  final _desdeAviso = Stopwatch();
 
   /// Se completa al callar al rival a mitad de un verso.
   Completer<void>? _corte;
@@ -77,23 +85,86 @@ class VozNativa implements Voz {
     await _cantante.setAudioContext(contexto);
     await _tocadiscos.setReleaseMode(ReleaseMode.loop);
     await _cantante.setReleaseMode(ReleaseMode.stop);
-    await _tocadiscos.setVolume(_nivelPista);
+    _tocadiscos.onPositionChanged.listen((p) {
+      _posicion = p.inMicroseconds / 1e6;
+      _desdeAviso
+        ..reset()
+        ..start();
+    });
   }
 
   @override
-  Future<void> sonarPista(Pista pista) async {
+  Future<bool> sonarPista(Pista pista) async {
     _pedida = pista;
     try {
       await (_sonidoListo ??= _prepararSonido());
-      if (_pedida != pista || _suena == pista) return;
+      if (_pedida != pista) return true;
+      final antes = _suena;
       _suena = pista;
-      await _tocadiscos.play(AssetSource(pista.archivo));
+      if (antes?.id == pista.id) return true;
+      _desdeAviso
+        ..stop()
+        ..reset();
+      await _tocadiscos.setVolume(_nivelPista * pista.nivel);
+      await _tocadiscos.play(
+        pista.propia
+            ? DeviceFileSource((await _archivo(pista.id)).path)
+            : AssetSource(pista.archivo),
+      );
       if (_pedida == null) await _tocadiscos.stop();
+      return true;
     } catch (e) {
       debugPrint('La pista no pudo sonar: $e');
       _sonidoListo = _suena = null;
+      return false;
     }
   }
+
+  @override
+  double? get avance => _suena == null || !_desdeAviso.isRunning
+      ? null
+      : _posicion + _desdeAviso.elapsedMicroseconds / 1e6;
+
+  // Sin el reloj del audio no hay cómo poner baquetas justo en el golpe.
+  @override
+  bool get puedeMarcarGolpes => false;
+  @override
+  set marcarGolpes(bool valor) {}
+
+  @override
+  Future<Huella?> leerPista(Uint8List bytes) async => null;
+
+  static Future<Directory> _carpeta() async =>
+      Directory('${(await getApplicationSupportDirectory()).path}/pistas')
+          .create(recursive: true);
+
+  static Future<File> _archivo(String id) async =>
+      File('${(await _carpeta()).path}/$id');
+
+  @override
+  Future<void> guardarPista(String id, Uint8List bytes) async =>
+      (await _archivo(id)).writeAsBytes(bytes);
+
+  @override
+  Future<void> conservarPistas(Set<String> ids) async {
+    try {
+      await for (final archivo in (await _carpeta()).list()) {
+        if (!ids.contains(archivo.uri.pathSegments.last)) {
+          await archivo.delete();
+        }
+      }
+    } catch (e) {
+      debugPrint('No se pudieron borrar pistas: $e');
+    }
+  }
+
+  // Los videos de YouTube van solo en la web.
+  @override
+  bool get puedeYoutube => false;
+  @override
+  Widget? video(Pista pista) => null;
+  @override
+  String? get tituloDelVideo => null;
 
   @override
   void pararPista() {
@@ -106,7 +177,8 @@ class VozNativa implements Voz {
     final pista = _suena;
     final avance = await _tocadiscos.getCurrentPosition();
     if (pista == null || avance == null) return 0;
-    return pista.compas - avance.inMicroseconds / 1e6 % pista.compas;
+    final van = avance.inMicroseconds / 1e6 - pista.primerGolpe;
+    return pista.compas - van % pista.compas;
   }
 
   @override

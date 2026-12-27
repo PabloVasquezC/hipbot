@@ -9,12 +9,16 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import 'deposito_web.dart';
 import 'pistas.dart';
 import 'rapeo.dart';
 import 'rivales.dart';
+import 'tempo.dart';
 import 'voz.dart';
+import 'youtube_web.dart';
 
 Voz crearVoz() => VozWeb();
 
@@ -23,11 +27,19 @@ const _nivelPista = 0.45;
 
 class VozWeb implements Voz {
   web.AudioContext? _audio;
-  final _grabaciones = <Pista, web.AudioBuffer>{};
+  final _deposito = Deposito();
+  final _grabaciones = <String, web.AudioBuffer>{};
   web.AudioBufferSourceNode? _fuente;
   Pista? _suena;
   Pista? _pedida;
+
+  /// El instante, en el reloj del audio, en que cae el primer golpe de un compás.
+  /// Los demás compases se cuentan desde ahí, también cuando la pista se repite.
   var _inicio = 0.0;
+
+  VideoDeYoutube? _video;
+  Timer? _relojVideo;
+  Timer? _marcas;
 
   final _estudio = Estudio();
   final _versos = <web.AudioBufferSourceNode>[];
@@ -91,40 +103,288 @@ class VozWeb implements Voz {
   }
 
   @override
-  Future<void> sonarPista(Pista pista) async {
+  Future<bool> sonarPista(Pista pista) async {
+    final antes = _suena;
     _pedida = pista;
     try {
       final audio = _despertar();
-      var sonido = _grabaciones[pista];
-      if (sonido == null) {
-        final datos = await rootBundle.load('assets/${pista.archivo}');
-        // Se copia porque decodificar deja inservible el original.
-        final copia = Uint8List.fromList(
-          datos.buffer.asUint8List(datos.offsetInBytes, datos.lengthInBytes),
-        );
-        sonido = _grabaciones[pista] = await audio
-            .decodeAudioData(copia.buffer.toJS)
-            .toDart;
+      if (antes != null && antes.id == pista.id) {
+        _ajustar(pista);
+        return true;
       }
-      if (_pedida != pista || _suena == pista) return;
-      _fuente?.stop();
-      _inicio = audio.currentTime + 0.05;
-      _fuente = _conectar(sonido, _nivelPista)
+      _soltarFuente();
+      if (pista.youtube != null) return await _sonarVideo(pista);
+      _soltarVideo();
+      final sonido = await _abrir(pista);
+      if (_pedida != pista || _suena == pista) return true;
+      final empieza = audio.currentTime + 0.05;
+      final (desde, hasta) = pista.bucle(sonido.duration);
+      _inicio = empieza + pista.primerGolpe;
+      _fuente = _conectar(sonido, _nivelPista * pista.nivel)
         ..loop = true
-        ..start(_inicio);
+        ..loopStart = desde
+        ..loopEnd = hasta
+        ..start(empieza);
       _suena = pista;
+      return true;
     } catch (e) {
       debugPrint('La pista no pudo sonar: $e');
+      return false;
     }
   }
 
+  Future<web.AudioBuffer> _abrir(Pista pista) async {
+    if (_grabaciones[pista.id] case final sabida?) return sabida;
+    final Uint8List bytes;
+    if (pista.propia) {
+      final guardada = await _deposito.leer(pista.id);
+      if (guardada == null) throw StateError('Ya no está ${pista.nombre}');
+      bytes = guardada;
+    } else {
+      final datos = await rootBundle.load('assets/${pista.archivo}');
+      bytes = datos.buffer.asUint8List(
+        datos.offsetInBytes,
+        datos.lengthInBytes,
+      );
+    }
+    final sonido = await _decodificar(bytes);
+    // Una canción entera ocupa mucha memoria: se guarda solo la última.
+    if (pista.propia) {
+      final nuestras = {for (final p in Pista.values) p.id};
+      _grabaciones.removeWhere((id, _) => !nuestras.contains(id));
+    }
+    return _grabaciones[pista.id] = sonido;
+  }
+
+  /// Se copia porque decodificar deja inservible el original.
+  Future<web.AudioBuffer> _decodificar(Uint8List bytes) =>
+      (_audio ??= web.AudioContext())
+          .decodeAudioData(Uint8List.fromList(bytes).buffer.toJS)
+          .toDart;
+
+  /// Cambia el ritmo de la pista que ya suena, sin cortarla.
+  void _ajustar(Pista pista) {
+    final van = _avance;
+    _suena = pista;
+    if (van == null) return;
+    _inicio = _audio!.currentTime - van + pista.primerGolpe;
+    final fuente = _fuente;
+    if (fuente == null) return;
+    final (desde, hasta) = pista.bucle(fuente.buffer!.duration);
+    fuente
+      ..loopStart = desde
+      ..loopEnd = hasta;
+  }
+
+  /// El segundo de la pista que está saliendo hacia el parlante.
+  double? get _avance {
+    final pista = _suena;
+    if (pista == null) return null;
+    final van = _audio!.currentTime - _inicio + pista.primerGolpe;
+    final fuente = _fuente;
+    if (fuente == null || van < fuente.loopEnd) return van;
+    final largo = fuente.loopEnd - fuente.loopStart;
+    return fuente.loopStart + (van - fuente.loopEnd) % largo;
+  }
+
   @override
-  void pararPista() {
-    _pedida = _suena = null;
+  double? get avance {
+    final van = _avance;
+    return van == null ? null : van - _retraso;
+  }
+
+  void _soltarFuente() {
+    _suena = null;
     _fuente
       ?..stop()
       ..disconnect();
     _fuente = null;
+  }
+
+  @override
+  void pararPista() {
+    _pedida = null;
+    _soltarFuente();
+    _soltarVideo();
+  }
+
+  // Los videos de YouTube
+
+  @override
+  bool get puedeYoutube => true;
+
+  @override
+  String? get tituloDelVideo => _video?.titulo;
+
+  @override
+  Widget? video(Pista pista) {
+    final id = pista.youtube;
+    if (id == null) return null;
+    return _Video(
+      key: ValueKey(id),
+      id: id,
+      alMontar: (video) => _video = video,
+      alQuitar: (video) {
+        if (_video != video) return;
+        if (_suena?.youtube == id) _suena = null;
+        _relojVideo?.cancel();
+        _video = null;
+      },
+    );
+  }
+
+  Future<bool> _sonarVideo(Pista pista) async {
+    // El reproductor aparece en el cuadro siguiente al de elegir la pista. Antes
+    // de eso todavía puede estar el de otra pantalla.
+    await WidgetsBinding.instance.endOfFrame;
+    for (var i = 0; _video?.id != pista.youtube && i < 40; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (_pedida != pista) return true;
+    }
+    final video = _video;
+    if (video == null || video.id != pista.youtube) return false;
+    await video.listo.timeout(const Duration(seconds: 12));
+    if (_pedida != pista) return true;
+    final sono = Completer<bool>();
+    video.alCambiar = () {
+      if (sono.isCompleted) return;
+      if (video.bloqueado || video.prohibido) sono.complete(false);
+    };
+    _seguirVideo(video, () {
+      if (!sono.isCompleted) sono.complete(true);
+    });
+    if (video.prohibido) return false;
+    video.sonar();
+    return sono.future.timeout(
+      const Duration(seconds: 8),
+      onTimeout: () => false,
+    );
+  }
+
+  /// Traduce el reloj del video al del audio, para que la cuenta y los rivales
+  /// caigan en sus golpes. Si el video se corta por la conexión o un anuncio, se
+  /// queda sin pista hasta que vuelva.
+  void _seguirVideo(VideoDeYoutube video, void Function() alCalzar) {
+    _relojVideo?.cancel();
+    final lecturas = <double>[];
+    _relojVideo = Timer.periodic(const Duration(milliseconds: 60), (_) {
+      final pista = _pedida;
+      final audio = _audio!;
+      if (pista == null || pista.youtube != video.id) return;
+      final (desde, hasta) = pista.bucle(video.dura);
+      if (video.termino) {
+        video
+          ..ir(desde)
+          ..sonar();
+      }
+      if (!video.suena) {
+        lecturas.clear();
+        _suena = null;
+        return;
+      }
+      final van = video.avance;
+      // Vuelve al comienzo antes de que YouTube muestre otros videos.
+      if (van > hasta - 0.2) {
+        lecturas.clear();
+        _suena = null;
+        video.ir(desde);
+        return;
+      }
+      lecturas.add(audio.currentTime - _retraso - van);
+      if (lecturas.length > 9) lecturas.removeAt(0);
+      final orden = [...lecturas]..sort();
+      if (lecturas.length < 5) return;
+      if (orden.last - orden.first > 0.06) {
+        // Saltó de lugar: solo valen las lecturas nuevas.
+        lecturas.removeRange(0, lecturas.length - 1);
+        return;
+      }
+      final inicio = orden[orden.length ~/ 2] + pista.primerGolpe;
+      // Las lecturas tiemblan unas milésimas, y corregir eso se oiría.
+      if (_suena != pista || (inicio - _inicio).abs() > 0.004) _inicio = inicio;
+      _suena = pista;
+      alCalzar();
+    });
+  }
+
+  void _soltarVideo() {
+    _relojVideo?.cancel();
+    _relojVideo = null;
+    _video
+      ?..alCambiar = null
+      ..parar();
+  }
+
+  // Las pistas del usuario
+
+  @override
+  Future<Huella?> leerPista(Uint8List bytes) async {
+    try {
+      _despertar();
+      final sonido = await _decodificar(bytes);
+      final canales = sonido.numberOfChannels;
+      final x = Float32List(sonido.length);
+      for (var c = 0; c < canales; c++) {
+        final canal = sonido.getChannelData(c).toDart;
+        for (var i = 0; i < x.length; i++) {
+          x[i] += canal[i] / canales;
+        }
+      }
+      return await Huella.de(x, sonido.sampleRate.round());
+    } catch (e) {
+      debugPrint('No se pudo leer la pista: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> guardarPista(String id, Uint8List bytes) async {
+    try {
+      await _deposito.guardar(id, bytes);
+    } catch (e) {
+      debugPrint('La pista durará hasta cerrar la página: $e');
+    }
+  }
+
+  @override
+  Future<void> conservarPistas(Set<String> ids) async {
+    try {
+      await _deposito.conservar(ids);
+    } catch (e) {
+      debugPrint('No se pudieron borrar pistas: $e');
+    }
+  }
+
+  @override
+  bool get puedeMarcarGolpes => true;
+
+  /// Programa las baquetas un poco antes de que toquen, con el reloj del audio.
+  @override
+  set marcarGolpes(bool valor) {
+    _marcas?.cancel();
+    _marcas = null;
+    if (!valor) return;
+    var hasta = 0.0;
+    _marcas = Timer.periodic(const Duration(milliseconds: 60), (_) {
+      final pista = _suena;
+      if (pista == null) return;
+      final audio = _audio!, golpe = pista.compas / 4;
+      final pronto = max(audio.currentTime + 0.01, hasta);
+      var n = ((pronto - _inicio) / golpe).ceil();
+      for (; _inicio + n * golpe < audio.currentTime + 0.18; n++) {
+        final cuando = _inicio + n * golpe;
+        final ganancia = audio.createGain()..connect(audio.destination);
+        ganancia.gain
+          ..setValueAtTime(n % 4 == 0 ? 0.5 : 0.3, cuando)
+          ..exponentialRampToValueAtTime(0.001, cuando + 0.05);
+        final tono = audio.createOscillator()..connect(ganancia);
+        tono.frequency.value = n % 4 == 0 ? 2600 : 1700;
+        tono
+          ..start(cuando)
+          ..stop(cuando + 0.06);
+        hasta = cuando + golpe / 2;
+      }
+    });
   }
 
   /// Lo que demora en oírse lo que ya salió. Con audífonos inalámbricos puede
@@ -427,5 +687,42 @@ class VozWeb implements Voz {
     _oidoHasta = '';
     _oido?.abort();
     _terminar();
+  }
+}
+
+/// El lugar de la pantalla donde vive el reproductor de YouTube.
+class _Video extends StatefulWidget {
+  const _Video({
+    super.key,
+    required this.id,
+    required this.alMontar,
+    required this.alQuitar,
+  });
+
+  final String id;
+  final void Function(VideoDeYoutube) alMontar, alQuitar;
+
+  @override
+  State<_Video> createState() => _VideoState();
+}
+
+class _VideoState extends State<_Video> {
+  VideoDeYoutube? _video;
+
+  @override
+  Widget build(BuildContext context) => HtmlElementView.fromTagName(
+    tagName: 'div',
+    onElementCreated: (caja) => widget.alMontar(
+      _video = VideoDeYoutube(widget.id, caja as web.HTMLElement),
+    ),
+  );
+
+  @override
+  void dispose() {
+    if (_video case final video?) {
+      widget.alQuitar(video);
+      video.cerrar();
+    }
+    super.dispose();
   }
 }
