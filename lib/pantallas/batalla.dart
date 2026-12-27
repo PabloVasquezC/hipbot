@@ -16,6 +16,7 @@ import '../voz/rivales.dart';
 import '../voz/voz.dart';
 import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
+import '../widgets/guardar.dart';
 import '../widgets/marcha.dart';
 import '../widgets/rapero.dart';
 import '../widgets/selector_pistas.dart';
@@ -1361,10 +1362,7 @@ class _TurnoVista extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (r != null && !r.crisis)
-                _Guardar(
-                  RimaGuardada(turno.lineas.join('\n'), delBot: false),
-                  perfil,
-                )
+                Guardar(turno.lineas, perfil, delBot: false)
               else
                 const SizedBox(width: 48),
               Flexible(
@@ -1454,12 +1452,10 @@ class _TurnoVista extends StatelessWidget {
                 ),
               ),
               if (rima)
-                _Guardar(
-                  RimaGuardada(
-                    [for (final v in r.versos) v.texto].join('\n'),
-                    delBot: true,
-                  ),
+                Guardar(
+                  [for (final v in r.versos) v.texto],
                   perfil,
+                  delBot: true,
                 )
               else
                 const SizedBox(width: 48),
@@ -1521,33 +1517,5 @@ class _Estrofa extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     spacing: 8,
     children: versos,
-  );
-}
-
-/// Marcador para guardar un verso en el perfil, o quitarlo.
-class _Guardar extends StatelessWidget {
-  const _Guardar(this.rima, this.perfil);
-
-  final RimaGuardada rima;
-  final Perfil perfil;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: perfil,
-    builder: (context, _) {
-      final guardada = perfil.tiene(rima);
-      return IconButton(
-        onPressed: () =>
-            guardada ? perfil.quitarRima(rima) : perfil.guardarRima(rima),
-        isSelected: guardada,
-        color: Colores.de(context).tinta,
-        tooltip: switch ((guardada, rima.delBot)) {
-          (true, _) => 'Quitar de guardadas',
-          (false, true) => 'Guardar la rima de Hipbot',
-          (false, false) => 'Guardar mi verso',
-        },
-        icon: Icon(guardada ? Icons.bookmark : Icons.bookmark_border),
-      );
-    },
   );
 }

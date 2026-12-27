@@ -374,7 +374,58 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Guardar mi verso'));
       await t.pumpAndSettle();
+      await t.tap(find.text('Todas'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Guardar 4 líneas'));
+      await t.pumpAndSettle();
       expect(perfil.rimas.single.texto, cuarteta);
+    });
+
+    testWidgets('de varias líneas se guardan solo las elegidas', (t) async {
+      await abrir(t);
+      await escribir(t, cuarteta);
+      Future<void> abrirHoja(String marcador) async {
+        await t.ensureVisible(find.byTooltip(marcador));
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip(marcador));
+        await t.pumpAndSettle();
+      }
+
+      Future<void> marcar(String linea) async {
+        await t.tap(find.widgetWithText(CheckboxListTile, linea));
+        await t.pumpAndSettle();
+      }
+
+      await abrirHoja('Guardar mi verso');
+      expect(find.text('Elige al menos una'), findsOneWidget);
+      await marcar('vengo a ganarte');
+      await marcar('no puedes alcanzarme');
+      await t.tap(find.text('Guardar 2 líneas'));
+      await t.pumpAndSettle();
+      expect(
+        perfil.rimas.single.texto,
+        'vengo a ganarte\nno puedes alcanzarme',
+      );
+
+      // Al volver a abrirla está marcado lo guardado, y se puede cambiar.
+      await abrirHoja('Cambiar lo guardado');
+      await marcar('vengo a ganarte');
+      await t.tap(find.text('Guardar 1 línea'));
+      await t.pumpAndSettle();
+      expect(perfil.rimas.single.texto, 'no puedes alcanzarme');
+
+      await abrirHoja('Cambiar lo guardado');
+      await marcar('no puedes alcanzarme');
+      await t.tap(find.text('Quitar de guardadas'));
+      await t.pumpAndSettle();
+      expect(perfil.rimas, isEmpty);
+
+      final delBot = versos(t)[5];
+      await abrirHoja('Guardar la rima de Hipbot');
+      await marcar(delBot);
+      await t.tap(find.text('Guardar 1 línea'));
+      await t.pumpAndSettle();
+      expect(perfil.rimas.single, RimaGuardada(delBot, delBot: true));
     });
 
     testWidgets('dos pasadas de 4x4 y se acaba', (t) async {

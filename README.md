@@ -9,7 +9,7 @@ a su propio servicio (Google o Apple) y necesitar internet.
 ## Módulos
 
 - **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. El marcador junto a
-  cada verso lo guarda en el perfil.
+  cada verso lo guarda en el perfil; si el turno tiene varias líneas, se elige cuáles.
   Con el micrófono la batalla es hablada: ver «Voz y pistas».
   El bot contesta con las mismas líneas que tira el usuario. En los formatos 4x4 y 8x8
   son 4 u 8 por turno, y la batalla termina al completar las pasadas elegidas.

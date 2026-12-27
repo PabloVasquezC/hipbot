@@ -19,6 +19,20 @@ class RimaGuardada {
   final String texto;
   final bool delBot;
 
+  /// En qué lugares de [lineas] están las de esta rima, en orden, o null si
+  /// falta alguna.
+  List<int>? lugaresEn(List<String> lineas) {
+    final lugares = <int>[];
+    var desde = 0;
+    for (final linea in texto.split('\n')) {
+      final lugar = lineas.indexOf(linea, desde);
+      if (lugar < 0) return null;
+      lugares.add(lugar);
+      desde = lugar + 1;
+    }
+    return lugares;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is RimaGuardada && other.texto == texto && other.delBot == delBot;
@@ -96,6 +110,19 @@ class Perfil extends ChangeNotifier {
   List<RimaGuardada> get rimas => List.unmodifiable(_rimas.reversed);
   bool tiene(RimaGuardada rima) => _rimas.contains(rima);
 
+  /// Lo guardado de un turno: todas sus [lineas] o algunas. Si hay más de una
+  /// rima que calza, la más larga.
+  RimaGuardada? guardadaDe(List<String> lineas, {required bool delBot}) {
+    RimaGuardada? mejor;
+    var largo = 0;
+    for (final r in _rimas) {
+      if (r.delBot != delBot) continue;
+      final n = r.lugaresEn(lineas)?.length ?? 0;
+      if (n > largo) (mejor, largo) = (r, n);
+    }
+    return mejor;
+  }
+
   bool get vacio =>
       _nombre.isEmpty &&
       _versos == 0 &&
@@ -154,9 +181,16 @@ class Perfil extends ChangeNotifier {
     _cambio();
   }
 
-  void guardarRima(RimaGuardada rima) {
-    if (tiene(rima)) return;
-    _rimas.add(rima);
+  /// Guarda una rima. Si va [enVezDe] otra, ocupa su lugar.
+  void guardarRima(RimaGuardada rima, {RimaGuardada? enVezDe}) {
+    if (rima == enVezDe) return;
+    final lugar = enVezDe == null ? -1 : _rimas.indexOf(enVezDe);
+    if (tiene(rima)) {
+      if (lugar < 0) return;
+      _rimas.removeAt(lugar);
+    } else {
+      lugar < 0 ? _rimas.add(rima) : _rimas[lugar] = rima;
+    }
     _cambio();
   }
 

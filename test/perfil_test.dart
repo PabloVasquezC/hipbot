@@ -36,6 +36,24 @@ void main() {
     expect(p.rimas, [r('c'), r('b'), r('a')]);
   });
 
+  test('de un turno se reconoce lo guardado y se puede cambiar', () {
+    RimaGuardada r(String t) => RimaGuardada(t, delBot: false);
+    const turno = ['a', 'b', 'a', 'c'];
+    expect(r('b\na').lugaresEn(turno), [1, 2]);
+    expect(r('c\nb').lugaresEn(turno), isNull);
+
+    final p = Perfil()
+      ..guardarRima(r('b'))
+      ..guardarRima(r('otra'));
+    expect(p.guardadaDe(turno, delBot: true), isNull);
+    expect(p.guardadaDe(turno, delBot: false), r('b'));
+    p.guardarRima(r('a\nc'), enVezDe: r('b'));
+    expect(p.rimas, [r('otra'), r('a\nc')]);
+    // Si lo nuevo ya estaba, no queda repetido.
+    p.guardarRima(r('otra'), enVezDe: r('a\nc'));
+    expect(p.rimas, [r('otra')]);
+  });
+
   test('datos dañados no impiden abrir la app', () {
     for (final d in ['no es json', '[]', '{"nombre":"x","batallas":"3"}']) {
       expect(Perfil(datos: d).vacio, isTrue, reason: d);
