@@ -15,6 +15,11 @@ a su propio servicio (Google o Apple) y necesitar internet.
   son 4 u 8 por turno, y la batalla termina al completar las pasadas elegidas.
   En el modo Concepto los dos rapean sobre un tema, y en Objetos meten en sus versos los
   que salen en cada turno (`lib/cerebro/temas.dart`).
+  La llevan una host, un DJ y tres jueces, en el lugar que se elija
+  (`lib/evento/evento.dart`). Al terminar las pasadas, o cuando el usuario lo pide en el
+  formato libre, cada juez vota por una sola cosa: cuánto riman los cierres, qué recursos
+  se usaron o cuán parejos miden los versos (`lib/cerebro/jurado.dart`). Con los mismos
+  votos hay réplica, y se juzga solo lo nuevo.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cerebro/fonetica.dart';
 import '../etapas/etapas.dart';
+import '../evento/evento.dart';
 import '../voz/pistas.dart';
 import '../voz/rivales.dart';
 
@@ -83,6 +84,7 @@ class Perfil extends ChangeNotifier {
   Rival _rival = Rival.hipbot;
   Pista _pista = Pista.boombap;
   final _pistas = <Pista>[];
+  Lugar _lugar = Lugar.club;
 
   /// Nombre de MC, o vacío si todavía no eligió uno.
   String get nombre => _nombre;
@@ -91,6 +93,9 @@ class Perfil extends ChangeNotifier {
   /// Contra quién y sobre qué pista batalló la última vez.
   Rival get rival => _rival;
   Pista get pista => _pista;
+
+  /// Dónde se batalla.
+  Lugar get lugar => _lugar;
 
   /// Las pistas que trajo el usuario. El sonido de los archivos lo guarda la voz.
   List<Pista> get pistas => List.unmodifiable(_pistas);
@@ -143,6 +148,11 @@ class Perfil extends ChangeNotifier {
 
   set rival(Rival valor) {
     _rival = valor;
+    _cambio();
+  }
+
+  set lugar(Lugar valor) {
+    _lugar = valor;
     _cambio();
   }
 
@@ -236,6 +246,7 @@ class Perfil extends ChangeNotifier {
     _pistas.clear();
     _rival = Rival.hipbot;
     _pista = Pista.boombap;
+    _lugar = Lugar.club;
   }
 
   void _leer(Map<String, dynamic> d) {
@@ -251,6 +262,7 @@ class Perfil extends ChangeNotifier {
     // Los anteriores a la 1.16.0 no traen entrenamientos.
     _marcas.addAll((d['marcas'] as Map? ?? const {}).cast<String, int>());
     _rival = Rival.values.asNameMap()[d['rival']] ?? _rival;
+    _lugar = Lugar.values.asNameMap()[d['lugar']] ?? _lugar;
     // Los anteriores a la 1.13.0 no traen pistas propias.
     for (final p in d['pistas'] as List? ?? const []) {
       _pistas.add(Pista.leer(p as Map<String, dynamic>));
@@ -282,6 +294,7 @@ class Perfil extends ChangeNotifier {
             'marcas': _marcas,
             'rival': _rival.name,
             'pista': _pista.id,
+            'lugar': _lugar.name,
             'pistas': [for (final p in _pistas) p.anotar()],
             'rimas': [
               for (final r in _rimas) {'texto': r.texto, 'delBot': r.delBot},
