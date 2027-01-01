@@ -10,11 +10,13 @@ import '../cerebro/fonetica.dart';
 import '../cerebro/pares.dart';
 import '../cerebro/puntaje.dart';
 import '../cerebro/temas.dart';
+import '../imagen/lamina.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
 import '../voz/rivales.dart';
 import '../voz/voz.dart';
+import '../widgets/compartir.dart';
 import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/guardar.dart';
@@ -1458,11 +1460,29 @@ class _TurnoVista extends StatelessWidget {
                       ),
                       child: Text(nombre),
                     ),
+                Compartir(() => _lamina(r!)),
               ],
             ),
           ),
       ],
     );
+  }
+
+  Lamina _lamina(Contestacion r) {
+    final nombre = perfil.nombre;
+    final mias = turno.lineas.length;
+    return Lamina([
+      Estrofa(
+        turno.lineas,
+        r.colores.take(mias).toList(),
+        quien: nombre.isEmpty ? 'Yo' : nombre,
+      ),
+      Estrofa(
+        [for (final v in r.versos) v.texto],
+        r.colores.skip(mias).toList(),
+        quien: rival,
+      ),
+    ], titulo: nombre.isEmpty ? 'Contra $rival' : '$nombre contra $rival');
   }
 }
 
