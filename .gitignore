@@ -50,3 +50,6 @@ app.*.map.json
 # El modelo de voz: herramientas/bajar_voz.sh
 /api/_modelo/
 __pycache__/
+
+# El grafo de /graphify: se rehace en segundos
+/graphify-out/

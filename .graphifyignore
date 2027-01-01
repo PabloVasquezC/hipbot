@@ -1,0 +1,10 @@
+# Graphify lee estos archivos con el modelo, y eso gasta tokens. Fuera ellos, el
+# grafo sale solo del código y no cuesta nada.
+*.png
+*.webp
+*.md
+*.txt
+*.html
+assets/
+android/
+ios/

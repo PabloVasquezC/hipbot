@@ -42,6 +42,13 @@ equipo en Signing & Capabilities y ejecuta `flutter run`.
 El APK de release se firma con la clave de depuración. Antes de publicar en Google
 Play hay que configurar una clave propia en `android/app/build.gradle.kts`.
 
+## Mapa del código
+
+En los hilos de Claude Code, `/graphify` arma un grafo del código con
+[Graphify](https://github.com/Graphify-Labs/graphify) y lo deja en `graphify-out/`. El
+skill está en `.claude/skills/graphify` e instala la herramienta si falta.
+`.graphifyignore` deja fuera imágenes y documentos, que gastarían tokens.
+
 ## Versión web para probar
 
 Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio.
