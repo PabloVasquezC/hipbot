@@ -78,8 +78,9 @@ void main() {
 
   test('una consonante larga entra antes de su golpe', () {
     expect(ataque('ˈu'), 0);
-    expect(ataque('ðˈos'), closeTo(0.0175, 1e-9));
-    expect(ataque('tjˈem'), closeTo(0.035, 1e-9));
+    expect(ataque('ðˈos'), closeTo(0.01, 1e-9));
+    // La i de «tiempo» ya es voz.
+    expect(ataque('tjˈem'), closeTo(0.01, 1e-9));
   });
 
   test('ajustar pone cada vocal en su segundo', () {

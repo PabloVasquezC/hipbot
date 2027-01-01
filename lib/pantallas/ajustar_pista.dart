@@ -54,6 +54,9 @@ class _AjustarPistaState extends State<AjustarPista>
   /// El golpe del compás que se oye, de 0 a 3.
   final _golpe = ValueNotifier<int?>(null);
   final _toques = <double>[];
+
+  /// Las tandas de toques que ya se marcaron en otras partes del video.
+  final _tandas = <List<double>>[];
   Timer? _finDeToques;
   var _suena = false;
   var _cargando = false;
@@ -134,6 +137,7 @@ class _AjustarPistaState extends State<AjustarPista>
   }
 
   void _parar() {
+    _tandas.clear();
     _voz
       ..marcarGolpes = false
       ..pararPista();
@@ -175,6 +179,16 @@ class _AjustarPistaState extends State<AjustarPista>
     _cambiar(_pista.con(bpm: nuevo, primerGolpe: uno % (240 / nuevo)));
   }
 
+  /// Cuántos segundos avanza el video después de cada tanda. Un tempo sacado de un
+  /// solo tramo se corre a la larga: la rima caería fuera del golpe.
+  static const _saltos = [15.0, 45.0];
+
+  /// Los toques que pide esta tanda.
+  int get _piden =>
+      _tandas.isNotEmpty || widget.huella != null || _bpmDelTitulo() != null
+      ? toquesMinimos
+      : toquesSinTempo;
+
   void _tocar() {
     final van = _voz.avance;
     if (van == null) {
@@ -194,14 +208,26 @@ class _AjustarPistaState extends State<AjustarPista>
 
   Future<void> _cerrarToques() async {
     _finDeToques = null;
-    final cuantos = _toques.length;
-    var tempo = tempoDeToques(_toques);
+    final tanda = [..._toques];
     _toques.clear();
+    final faltan = _piden;
+    var tempo = tanda.length < faltan
+        ? null
+        : _tandas.isEmpty
+        ? tempoDeToques(tanda)
+        : tempoDeToques(_tandas.first, [..._tandas.skip(1), tanda]);
     if (tempo == null) {
       setState(() {
-        _aviso = cuantos < toquesMinimos
-            ? 'Necesito al menos $toquesMinimos toques seguidos.'
-            : 'Los toques no salieron parejos. Prueba otra vez.';
+        if (tanda.length < faltan) {
+          _aviso = 'Necesito al menos $faltan toques seguidos.';
+        } else if (_tandas.isEmpty) {
+          _aviso = 'Los toques no salieron parejos. Prueba otra vez.';
+        } else {
+          _tandas.clear();
+          _aviso =
+              'Esta parte no calzó con la anterior. Marca el pulso desde el '
+              'principio, con el primer toque en el 1.';
+        }
       });
       _marcar();
       return;
@@ -213,7 +239,17 @@ class _AjustarPistaState extends State<AjustarPista>
         when (dicho / tempo.bpm - 1).abs() < 0.03) {
       // El título trae el tempo exacto; los toques, dónde cae.
       tempo = Tempo(dicho, tempo.primerGolpe);
+    } else if (_esVideo &&
+        _tandas.length < _saltos.length &&
+        _voz.saltar(_saltos[_tandas.length])) {
+      setState(() {
+        _seguro = false;
+        _tandas.add(tanda);
+      });
+      _marcar();
+      return;
     }
+    _tandas.clear();
     _seguro = true;
     _cambiar(
       _pista.con(
@@ -244,6 +280,10 @@ class _AjustarPistaState extends State<AjustarPista>
       x.toStringAsFixed(1).replaceAll('.0', '').replaceAll('.', ',');
 
   String get _explicacion {
+    if (_tandas.isNotEmpty) {
+      return 'Adelanté el video para afinar el tempo, así la rima no se corre '
+          'del golpe más adelante. Toca otra vez con cada golpe.';
+    }
     if (_seguro) {
       return _voz.puedeMarcarGolpes
           ? 'Las baquetas tienen que caer junto con la pista, y la más aguda '
@@ -403,8 +443,10 @@ class _AjustarPistaState extends State<AjustarPista>
   Widget _tambor(Colores c) {
     final van = _toques.length;
     final texto = switch (van) {
+      0 when _tandas.isNotEmpty =>
+        'Otra vez: parte ${_tandas.length + 1} de ${_saltos.length + 1}',
       0 => 'Toca aquí con cada golpe',
-      < toquesMinimos => 'Sigue: $van de $toquesMinimos',
+      _ when van < _piden => 'Sigue: $van de $_piden',
       _ => '$van toques. Mientras más, mejor calza',
     };
     return Semantics(
@@ -435,7 +477,9 @@ class _AjustarPistaState extends State<AjustarPista>
               ),
               const SizedBox(height: 6),
               Text(
-                'El primer toque, en el 1. Para cuando termines.',
+                _tandas.isEmpty
+                    ? 'El primer toque, en el 1. Para cuando termines.'
+                    : 'Parte en cualquier golpe. Para cuando termines.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 15, color: c.tinta),
               ),
