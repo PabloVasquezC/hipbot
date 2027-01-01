@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/fonetica.dart';
+import '../cerebro/rimario.dart';
 import '../entrena/marcas.dart';
 import '../etapas/etapas.dart';
+import '../imagen/lamina.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../widgets/compartir.dart';
 import '../widgets/escenario.dart';
 import '../widgets/pagina.dart';
 
@@ -25,11 +28,13 @@ class MiPerfil extends StatefulWidget {
   const MiPerfil({
     super.key,
     required this.perfil,
+    required this.tildar,
     required this.onAprender,
     required this.onBatalla,
   });
 
   final Perfil perfil;
+  final Tildar tildar;
   final VoidCallback onAprender;
   final VoidCallback onBatalla;
 
@@ -78,6 +83,14 @@ class _MiPerfilState extends State<MiPerfil> {
       _perfil.borrarTodo();
       if (mounted) setState(() => _filtro = _Filtro.todas);
     }
+  }
+
+  Lamina _lamina(RimaGuardada rima) {
+    final lineas = rima.texto.split('\n');
+    final tramos = buscarRimas(lineas, tildar: widget.tildar).tramos;
+    return Lamina([
+      Estrofa(lineas, tramos),
+    ], titulo: rima.delBot ? 'Hipbot' : _perfil.nombre);
   }
 
   void _quitar(RimaGuardada rima) {
@@ -292,6 +305,7 @@ class _MiPerfilState extends State<MiPerfil> {
                     ],
                   ),
                 ),
+                Compartir(() => _lamina(r), soloIcono: true),
                 IconButton(
                   onPressed: () => _quitar(r),
                   tooltip: 'Quitar de guardadas',

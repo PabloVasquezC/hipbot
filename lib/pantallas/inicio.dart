@@ -64,7 +64,7 @@ class _InicioState extends State<Inicio> {
       MaterialPageRoute<void>(
         builder: (_) => ConAcento(
           Colores.aprende,
-          child: Colorear(tildar: widget.cerebro.tildar),
+          child: Colorear(tildar: widget.cerebro.tildar, perfil: widget.perfil),
         ),
       ),
     );
@@ -151,6 +151,7 @@ class _InicioState extends State<Inicio> {
           ),
           MiPerfil(
             perfil: widget.perfil,
+            tildar: widget.cerebro.tildar,
             onAprender: () => _ir(3),
             onBatalla: () => _ir(0),
           ),
