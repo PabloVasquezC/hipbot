@@ -50,6 +50,8 @@ SIMBOLOS = {
 }
 VOCALES = "aeiouAIOWY"
 PARTES = re.compile(rf"^([^{VOCALES}]*)([{VOCALES}][{VOCALES}]*)(.*)$")
+# Una «i» o «u» que se desliza hacia la vocal: «tiempo», «vuelta».
+DESLIZADA = re.compile(rf"[jw]ˈ?[{VOCALES}]")
 # Cuadros que ocupa cada consonante; la vocal se queda con el resto.
 LARGO = {"ɾ": 1, "ˈ": 1, " ": 1, "s": 3, "ʧ": 3, "f": 3, "x": 3, "r": 3}
 SILENCIO = 6  # Cuadros antes y después de la frase.
@@ -58,6 +60,10 @@ ADELANTO = HZ * 60 // 1000
 # Una vocal muy larga le sale temblorosa. Las esperas mayores, en semicorcheas,
 # las completa la app.
 MAX_ESPERA = 1.3
+# Lo más que se busca una vocal alrededor de donde se pidió, en muestras.
+BUSCA = HZ * 60 // 1000
+# Cuántos decibeles tiene que subir la voz en 10 ms para reconocer su comienzo.
+SUBIDA = 8
 
 
 @lru_cache
@@ -155,6 +161,41 @@ def medir(silabas, palabra, lugares, golpe):
     return simbolos, largos, inicios, vocales, fin
 
 
+def afinar(onda, vocales, silabas):
+    """Corrige cada vocal, en muestras, a donde de verdad empieza a sonar.
+
+    El modelo no es puntual: según la consonante, la voz entra hasta 50 ms antes o
+    después. Se oye donde más sube la energía entre 200 y 900 Hz, que deja fuera
+    el soplo de las consonantes. Tras una «m» o una «n» casi no sube: ahí vale lo
+    pedido, contando desde la «u» en «vuelta».
+    """
+    espectro = np.fft.rfft(onda)
+    tono = np.fft.rfftfreq(len(onda), 1 / HZ)
+    bajo, alto = (tono / 200) ** 8, (tono / 900) ** 8
+    voz = np.fft.irfft(espectro * bajo / (1 + bajo) / (1 + alto), len(onda))
+    ventana = np.hanning(HZ // 100)
+    fuerza = np.convolve(voz**2, ventana / ventana.sum(), "same")
+    nivel = 20 * np.log10(np.sqrt(np.maximum(fuerza, 0)) + 3e-3)
+    paso = HZ // 100
+    sube = nivel[paso:] - nivel[:-paso]
+    salida = []
+    for v, silaba in zip(vocales, silabas):
+        a = max(0, v - BUSCA - paso // 2)
+        tramo = sube[a : v + BUSCA - paso // 2]
+        k = int(np.argmax(tramo)) if len(tramo) else 0
+        # En el borde, lo que sube es la sílaba vecina.
+        borde = k < paso // 4 or k >= len(tramo) - paso // 4
+        clara = not borde and tramo[k] >= SUBIDA
+        if clara:
+            v = a + k + paso // 2
+        elif DESLIZADA.search(silaba):
+            v -= HZ * 35 // 1000
+        salida.append(v)
+    # Dos sílabas no pueden empezar juntas.
+    juntas = any(b - a < HZ * 40 // 1000 for a, b in zip(salida, salida[1:]))
+    return list(vocales) if juntas else salida
+
+
 def grabar(nombre, verso):
     """El sonido del verso y el milisegundo en que empieza cada vocal."""
     simbolos, largos, inicios, vocales, fin = medir(*verso)
@@ -181,7 +222,8 @@ def grabar(nombre, verso):
     rampa = np.linspace(0, 1, borde)
     corte[:borde] *= rampa
     corte[-borde:] *= rampa[::-1]
-    return corte, [round((v * CUADRO - ADELANTO - a) / HZ * 1000) for v in vocales]
+    vocales = afinar(corte, [v * CUADRO - ADELANTO - a for v in vocales], verso[0])
+    return corte, [round(v / HZ * 1000) for v in vocales]
 
 
 class handler(BaseHTTPRequestHandler):
