@@ -1,5 +1,5 @@
 import aprende from '../capturas/aprende.webp';
-import etapas from '../capturas/etapas.webp';
+import entrena from '../capturas/entrena.webp';
 import inicio from '../capturas/inicio.webp';
 import { GOOGLE_PLAY } from '../enlaces';
 import { Obtener } from '../piezas/Obtener';
@@ -19,7 +19,7 @@ export function Descarga() {
         <Obtener />
       </div>
       <div className="telefonos">
-        <img src={etapas} alt="La lista de etapas en la app" loading="lazy" />
+        <img src={entrena} alt="Los entrenamientos de la app, para practicar sin rival" loading="lazy" />
         <img src={inicio} alt="La app lista para batallar contra Hipbot" loading="lazy" />
         <img src={aprende} alt="Las lecciones del módulo Aprende" loading="lazy" />
       </div>
