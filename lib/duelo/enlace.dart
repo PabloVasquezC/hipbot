@@ -21,5 +21,4 @@ typedef AbrirEnlace = Future<Enlace> Function(String codigo);
 /// compilar con --dart-define=DUELO_LOCAL=true.
 const _local = bool.fromEnvironment('DUELO_LOCAL');
 
-/// Cómo se abren las salas, o null si todavía no hay con qué.
-AbrirEnlace? get abrirEnlace => _local ? abrirEnlaceLocal : null;
+AbrirEnlace? get enlaceLocal => _local ? abrirEnlaceLocal : null;

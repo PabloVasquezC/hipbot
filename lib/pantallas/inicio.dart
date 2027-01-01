@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
+import '../comunidad/comunidad.dart';
 import '../duelo/enlace.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
@@ -12,6 +13,7 @@ import 'aprende.dart';
 import 'batalla.dart';
 import 'calza.dart';
 import 'colorear.dart';
+import 'comunidad.dart';
 import 'duelo.dart';
 import 'entrena.dart';
 import 'etapas.dart';
@@ -27,11 +29,17 @@ class Inicio extends StatefulWidget {
     required this.cerebro,
     required this.perfil,
     required this.voz,
+    this.comunidad,
+    this.abrirSala,
   });
 
   final Cerebro cerebro;
   final Perfil perfil;
   final Voz voz;
+  final Comunidad? comunidad;
+
+  /// Conecta a dos personas para un duelo, o null si no hay cómo.
+  final AbrirEnlace? abrirSala;
 
   @override
   State<Inicio> createState() => _InicioState();
@@ -50,7 +58,7 @@ class _InicioState extends State<Inicio> {
     super.initState();
     // Quien llega por una invitación entra directo a su sala.
     final sala = Uri.base.queryParameters['sala'];
-    if (sala == null || abrirEnlace == null) return;
+    if (sala == null || widget.abrirSala == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _batallar(sala));
   }
 
@@ -61,7 +69,7 @@ class _InicioState extends State<Inicio> {
         builder: (_) => PantallaDuelo(
           cerebro: widget.cerebro,
           perfil: widget.perfil,
-          abrir: abrirEnlace!,
+          abrir: widget.abrirSala!,
           codigo: codigo,
         ),
       ),
@@ -90,6 +98,21 @@ class _InicioState extends State<Inicio> {
         builder: (_) => ConAcento(
           Colores.aprende,
           child: Colorear(tildar: widget.cerebro.tildar),
+        ),
+      ),
+    );
+  }
+
+  void _abrirComunidad(Comunidad comunidad) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConAcento(
+          Colores.perfil,
+          child: PantallaComunidad(
+            comunidad: comunidad,
+            perfil: widget.perfil,
+            tildar: widget.cerebro.tildar,
+          ),
         ),
       ),
     );
@@ -150,7 +173,7 @@ class _InicioState extends State<Inicio> {
             perfil: widget.perfil,
             voz: widget.voz,
             activa: _modulo == 0,
-            alBatallarConAlguien: abrirEnlace == null ? null : _batallar,
+            alBatallarConAlguien: widget.abrirSala == null ? null : _batallar,
           ),
           ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
           Entrena(
@@ -179,6 +202,8 @@ class _InicioState extends State<Inicio> {
             perfil: widget.perfil,
             onAprender: () => _ir(3),
             onBatalla: () => _ir(0),
+            comunidad: widget.comunidad,
+            onComunidad: _abrirComunidad,
           ),
         ],
       ),

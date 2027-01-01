@@ -530,8 +530,9 @@ class Duelo extends ChangeNotifier {
   void latir() {
     if (_suId != null && paso != Paso.cerrado) {
       final ahora = _hora();
-      if (ahora.difference(_avise) > const Duration(seconds: 2))
+      if (ahora.difference(_avise) > const Duration(seconds: 2)) {
         _enviar('sigo');
+      }
       // En la sala puede estar en otra app, mandando el código.
       final plazo = Duration(seconds: paso == Paso.batalla ? 9 : 90);
       if (ahora.difference(_supe) > plazo) {

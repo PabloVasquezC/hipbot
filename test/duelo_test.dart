@@ -107,7 +107,7 @@ void main() {
       expect(() => Trozo.leer(malo).abrir(), throwsFormatException);
     });
 
-    for (final hz in [48000, 44100])
+    for (final hz in [48000, 44100]) {
       test('las palmas dicen cuánto demora el equipo, a $hz', () {
         final golpes = [for (var i = 0; i < 6; i++) 0.5 + i * 0.6];
         Float32List grabar(double Function(int i) demora) {
@@ -137,6 +137,7 @@ void main() {
         );
         expect(medirPalmas(Float32List(hz * 5), hz.toDouble(), golpes), isNull);
       });
+    }
   });
 
   group('dos teléfonos', () {
