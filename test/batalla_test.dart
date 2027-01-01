@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/aprende/lecciones.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
+import 'package:hipbot/cerebro/jurado.dart';
+import 'package:hipbot/evento/evento.dart';
 import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
@@ -12,6 +14,7 @@ import 'package:hipbot/voz/voz.dart';
 import 'package:hipbot/widgets/rapero.dart';
 import 'package:hipbot/widgets/consigna.dart';
 import 'package:hipbot/widgets/escenario.dart';
+import 'package:hipbot/widgets/evento.dart';
 import 'package:hipbot/widgets/marcha.dart';
 import 'package:hipbot/widgets/tornamesa.dart';
 import 'package:hipbot/widgets/verso.dart';
@@ -340,10 +343,66 @@ void main() {
       expect(find.text('Se acabó el 4x4'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
 
-      await t.tap(find.text('Otra pasada'));
+      // Los jueces hablan cuando se les pide, para alcanzar a leer al rival.
+      expect(find.byType(VistaDelFallo), findsNothing);
+      await t.tap(find.text('Ver el fallo'));
       await t.pumpAndSettle();
+      for (final j in Juez.values) {
+        expect(find.textContaining(j.nombre), findsOneWidget);
+      }
+      expect(find.text('Otra rima'), findsNothing);
+
+      await t.tap(find.textContaining(RegExp('Otra pasada|Ir a la réplica')));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsNothing);
       expect(find.textContaining('pasada 3 de 3'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('en libre el fallo se pide, y se puede seguir o deshacer', (
+      t,
+    ) async {
+      await abrir(t);
+      await escribir(t, 'traigo una canción');
+      expect(find.text('Terminar y ver el fallo'), findsNothing);
+      await escribir(t, 'vengo de abajo');
+      await t.tap(find.text('Terminar y ver el fallo'));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+
+      await t.tap(find.text('Nueva batalla'));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+      await t.tap(find.text('Deshacer'));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsOneWidget);
+
+      await t.tap(
+        find.textContaining(RegExp('Seguir batallando|Ir a la réplica')),
+      );
+      await t.pumpAndSettle();
+      await escribir(t, 'otro verso más');
+      expect(find.byType(VistaDelFallo), findsNothing);
+      expect(perfil.versos, 3);
+    });
+
+    testWidgets('el lugar se elige, lo dice la host y queda guardado', (
+      t,
+    ) async {
+      await abrir(t);
+      expect(find.textContaining('en el club'), findsOneWidget);
+      await tocar(t, 'La azotea');
+      await t.pumpAndSettle();
+      expect(find.textContaining('en la azotea'), findsOneWidget);
+      expect(
+        t.widget<Escenario>(find.byType(Escenario).first).lugar,
+        Lugar.azotea.imagen,
+      );
+      String? datos;
+      Perfil(guardar: (d) async => datos = d).lugar = perfil.lugar;
+      expect(Perfil(datos: datos).lugar, Lugar.azotea);
     });
 
     testWidgets('un 8x8 hablado termina solo', (t) async {
@@ -359,7 +418,10 @@ void main() {
       voz.verso!.complete('$cuarteta\n$cuarteta');
       voz.verso = null;
       await t.pumpAndSettle(const Duration(milliseconds: 600));
-      expect(voz.dichos, hasLength(8));
+      // Los ocho versos del rival, y la host con el resultado.
+      expect(voz.dichos, hasLength(9));
+      expect(voz.dichos.last, contains('!'));
+      expect(find.byType(VistaDelFallo), findsOneWidget);
       expect(voz.verso, isNull);
       expect(voz.pista, isNull);
       expect(find.text('Se acabó el 8x8'), findsOneWidget);

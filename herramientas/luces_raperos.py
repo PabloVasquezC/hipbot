@@ -17,6 +17,8 @@ from PIL import Image, ImageChops, ImageFilter
 RAIZ = Path(__file__).parent.parent
 DESTINO = RAIZ / "assets" / "escena"
 RIVALES = ("hipbot", "dora", "bruno", "alex", "chispa")
+# De la host y los jueces se usa solo la cara.
+SOLO_CARA = ("host", "rima", "ingenio", "medida")
 
 
 def nubes(ancho, alto, azar):
@@ -119,10 +121,12 @@ def main():
         figura = Image.open(ruta).convert("RGBA")
         if ruta.stem.endswith("_boca"):
             figura = solo_boca(figura)
+        if ruta.stem in (*RIVALES, *SOLO_CARA, "dj"):
+            cara(figura).save(DESTINO / f"cara_{ruta.stem}.webp", quality=82)
+        if ruta.stem in SOLO_CARA:
+            continue
         chica = figura.resize((900, 900 * figura.height // figura.width), Image.LANCZOS)
         chica.save(DESTINO / f"{ruta.stem}.webp", quality=82, method=6)
-        if ruta.stem in RIVALES:
-            cara(figura).save(DESTINO / f"cara_{ruta.stem}.webp", quality=82)
         if ruta.stem == "hipbot":
             iconos(figura)
 
