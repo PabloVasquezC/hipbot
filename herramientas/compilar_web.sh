@@ -11,4 +11,5 @@ fi
 export PATH="$SDK/bin:$PATH"
 
 flutter --disable-analytics
+herramientas/bajar_oido.sh
 flutter build web --release --no-web-resources-cdn

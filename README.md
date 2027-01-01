@@ -31,7 +31,9 @@ a su propio servicio (Google o Apple) y necesitar internet.
   ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
   (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
   Desde ahí se abre **Colorea tus rimas** (`lib/pantallas/colorear.dart`): pegas una letra
-  y la app pinta lo que rima.
+  y la app pinta lo que rima. En **Analiza una canción** (`lib/pantallas/cancion.dart`, solo
+  en la web) eliges un archivo de audio y su letra aparece pintada mientras suena, con
+  puntaje: ver «Transcribir canciones».
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
 
@@ -54,6 +56,16 @@ Play hay que configurar una clave propia en `android/app/build.gradle.kts`.
 
 Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio.
 Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
+
+## Transcribir canciones
+
+`web/oido.js` transcribe en el navegador con Whisper small, un modelo abierto: la canción no
+sale del dispositivo y no hay servicios pagos. `herramientas/bajar_oido.sh` deja la biblioteca
+en `web/oido/` (córrelo una vez antes de `flutter run -d chrome`); el modelo, de 250 a 300 MB,
+se baja de Hugging Face la primera vez. Con tarjeta gráfica usa WebGPU; sin ella, la CPU, que
+puede demorar más que la canción. `lib/cancion/letra.dart` separa las palabras en versos y
+saca lo que el modelo inventa. Los links de YouTube no sirven aquí: sus condiciones prohíben
+sacar el audio.
 
 ## Cómo piensa
 

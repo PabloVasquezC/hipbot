@@ -50,3 +50,6 @@ app.*.map.json
 # El modelo de voz: herramientas/bajar_voz.sh
 /api/_modelo/
 __pycache__/
+
+# La biblioteca que transcribe canciones: herramientas/bajar_oido.sh
+/web/oido/

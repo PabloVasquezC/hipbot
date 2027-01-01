@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pantallas/ajustar_pista.dart';
@@ -10,23 +9,8 @@ import '../tema.dart';
 import '../voz/pistas.dart';
 import '../voz/tempo.dart';
 import '../voz/voz.dart';
+import 'elegir_audio.dart';
 import 'pagina.dart';
-
-/// Elige un archivo de audio. Null si el usuario se arrepiente.
-Future<(String, Uint8List)?> _elegirArchivo() async {
-  final archivo = await openFile(
-    acceptedTypeGroups: const [
-      XTypeGroup(
-        label: 'Audio',
-        mimeTypes: ['audio/*'],
-        webWildCards: ['audio/*'],
-        uniformTypeIdentifiers: ['public.audio'],
-      ),
-    ],
-  );
-  if (archivo == null) return null;
-  return (archivo.name, await archivo.readAsBytes());
-}
 
 /// Un archivo más grande que esto no es una pista.
 const _pesoMaximo = 80 * 1024 * 1024;
@@ -39,7 +23,7 @@ class SelectorDePistas extends StatefulWidget {
     required this.voz,
     required this.alElegir,
     required this.alAjustar,
-    this.elegirArchivo = _elegirArchivo,
+    this.elegirArchivo = elegirAudio,
   });
 
   final Perfil perfil;

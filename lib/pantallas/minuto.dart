@@ -6,12 +6,11 @@ import '../entrena/marcas.dart';
 import '../entrena/minuto.dart';
 import '../entrena/sesion.dart';
 import '../tema.dart';
+import '../widgets/analisis.dart';
 import '../widgets/escenario.dart';
 import '../widgets/guardar.dart';
 import '../widgets/opciones.dart';
 import '../widgets/pagina.dart';
-import '../widgets/puntos.dart';
-import '../widgets/verso.dart';
 import 'entrenamiento.dart';
 
 /// Rapear solo hasta que se acabe el tiempo, y ver qué rimó.
@@ -34,9 +33,6 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
   Analisis? _analisis;
   var _record = false;
 
-  /// Se está corrigiendo lo que el micrófono entendió.
-  var _corrigiendo = false;
-
   @override
   void dispose() {
     _campo.dispose();
@@ -51,7 +47,6 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
   Sesion crearSesion() {
     final pista = widget.perfil.pista;
     _campo.clear();
-    _corrigiendo = false;
     if (!hablando) _foco.requestFocus();
     return Sesion(
       voz: widget.voz,
@@ -99,19 +94,15 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
     });
   }
 
-  void _corregir() {
-    _campo.text = _analisis!.lineas.join('\n');
-    setState(() => _corrigiendo = true);
-  }
-
-  void _listo() {
-    final texto = _campo.text;
+  bool _corregir(String texto) {
     final versos = partirMinuto(texto, const []);
-    if (versos.isEmpty) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    if (widget.cerebro.hayCrisis(texto)) return setState(() => crisis = true);
-    setState(() => _corrigiendo = false);
-    _analizar(versos);
+    if (versos.isEmpty) return false;
+    if (widget.cerebro.hayCrisis(texto)) {
+      setState(() => crisis = true);
+    } else {
+      _analizar(versos);
+    }
+    return true;
   }
 
   @override
@@ -234,8 +225,6 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
   @override
   List<Widget> resultado(Colores c) {
     final a = _analisis!;
-    final n = a.lineas.length;
-    final porVerso = (a.total / n).toStringAsFixed(1).replaceFirst('.', ',');
     return [
       const SizedBox(height: 8),
       Semantics(
@@ -253,108 +242,19 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
         style: cuerpo(c),
       ),
       const SizedBox(height: 16),
-      Tarjeta(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _dato(c, 'Versos que riman', '${a.conRima} de $n'),
-            const SizedBox(height: 2),
-            Barra(valor: a.conRima, total: n),
-            const SizedBox(height: 6),
-            _dato(c, 'Puntos por verso', porVerso),
-            for (final MapEntry(key: recurso, value: veces)
-                in a.recursos.entries)
-              _dato(c, recurso, veces == 1 ? '1 vez' : '$veces veces'),
-            if (a.repetida case (final palabra, final veces))
-              _dato(c, 'Palabra más repetida', '«$palabra», $veces veces'),
-            if (a.masLarga case final p?) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Tu rima más larga: «${p.una}» con «${p.otra}», '
-                '${p.silabas} sílabas.',
-                style: cuerpo(c),
-              ),
-            ],
-          ],
-        ),
-      ),
+      DatosDeAnalisis(a, masLarga: 'Tu rima más larga'),
       const Subtitulo('Qué practicar'),
       Text(a.consejo, style: cuerpo(c)),
       const Subtitulo('Tu letra'),
-      if (_corrigiendo) ..._correccion(c) else ..._letra(c, a),
+      LetraAnalizada(
+        a,
+        porQueCorregir:
+            'Si el micrófono entendió mal, arréglalo y vuelvo a contar.',
+        alCorregir: _corregir,
+        acciones: [Guardar(a.lineas, widget.perfil, delBot: false)],
+      ),
       const SizedBox(height: 20),
       ...botonesDelFinal(c, 'Rapear otra vez'),
     ];
   }
-
-  Widget _dato(Colores c, String nombre, String valor) => MergeSemantics(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        spacing: 12,
-        children: [
-          Expanded(child: Text(nombre, style: cuerpo(c))),
-          Text(valor, style: cuerpo(c).copyWith(fontWeight: FontWeight.w600)),
-        ],
-      ),
-    ),
-  );
-
-  List<Widget> _letra(Colores c, Analisis a) => [
-    Tarjeta(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          for (final (i, linea) in a.lineas.indexed)
-            Verso(
-              linea,
-              estilo: titular(c.tinta, 22).copyWith(height: 1.25),
-              tramos: a.rimario.tramos[i],
-            ),
-        ],
-      ),
-    ),
-    Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 4,
-      children: [
-        Puntos(
-          a.puntajes,
-          lineas: a.lineas,
-          colores: a.rimario.tramos,
-          texto: 'Ver punto por punto',
-        ),
-        TextButton(
-          onPressed: _corregir,
-          style: botonTexto(c),
-          child: const Text('Corregir la letra'),
-        ),
-        Guardar(a.lineas, widget.perfil, delBot: false),
-      ],
-    ),
-  ];
-
-  List<Widget> _correccion(Colores c) => [
-    Text(
-      'Si el micrófono entendió mal, arréglalo y vuelvo a contar.',
-      style: cuerpo(c),
-    ),
-    const SizedBox(height: 10),
-    TextField(
-      controller: _campo,
-      maxLength: 3000,
-      minLines: 4,
-      maxLines: 14,
-      style: TextStyle(fontSize: 17, color: c.tinta),
-      cursorColor: c.rima,
-      decoration: decorarCampo(c, ejemplo: 'Un verso por renglón'),
-    ),
-    const SizedBox(height: 10),
-    FilledButton(
-      onPressed: _listo,
-      style: botonLleno(c),
-      child: const Text('Volver a contar'),
-    ),
-  ];
 }
