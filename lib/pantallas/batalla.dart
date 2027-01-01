@@ -86,6 +86,7 @@ class Batalla extends StatefulWidget {
     required this.perfil,
     required this.voz,
     required this.activa,
+    this.alBatallarConAlguien,
   });
 
   final Cerebro cerebro;
@@ -94,6 +95,9 @@ class Batalla extends StatefulWidget {
 
   /// Falso mientras se ve otro módulo: ahí la batalla no suena.
   final bool activa;
+
+  /// Abre el duelo entre dos personas, o null si no hay cómo conectarlas.
+  final VoidCallback? alBatallarConAlguien;
 
   @override
   State<Batalla> createState() => _BatallaState();
@@ -995,6 +999,16 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
         const SizedBox(height: 16),
         const Rotulo('Contra quién'),
         _rivales(c),
+        if (widget.alBatallarConAlguien case final abrir?)
+          TextButton.icon(
+            onPressed: () {
+              _silencio();
+              abrir();
+            },
+            style: botonTexto(c),
+            icon: const Icon(Icons.people_outline),
+            label: const Text('Batallar contra otra persona'),
+          ),
         const SizedBox(height: 16),
         Opciones(
           titulo: 'Formato',

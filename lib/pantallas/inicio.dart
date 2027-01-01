@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
+import '../duelo/enlace.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/voz.dart';
@@ -11,6 +12,7 @@ import 'aprende.dart';
 import 'batalla.dart';
 import 'calza.dart';
 import 'colorear.dart';
+import 'duelo.dart';
 import 'entrena.dart';
 import 'etapas.dart';
 import 'leccion.dart';
@@ -41,6 +43,29 @@ class _InicioState extends State<Inicio> {
   void _ir(int modulo) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _modulo = modulo);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Quien llega por una invitación entra directo a su sala.
+    final sala = Uri.base.queryParameters['sala'];
+    if (sala == null || abrirEnlace == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _batallar(sala));
+  }
+
+  /// Abre el duelo entre dos personas.
+  void _batallar([String codigo = '']) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PantallaDuelo(
+          cerebro: widget.cerebro,
+          perfil: widget.perfil,
+          abrir: abrirEnlace!,
+          codigo: codigo,
+        ),
+      ),
+    );
   }
 
   void _abrirLeccion(Leccion leccion, {String? volver}) {
@@ -125,6 +150,7 @@ class _InicioState extends State<Inicio> {
             perfil: widget.perfil,
             voz: widget.voz,
             activa: _modulo == 0,
+            alBatallarConAlguien: abrirEnlace == null ? null : _batallar,
           ),
           ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
           Entrena(
