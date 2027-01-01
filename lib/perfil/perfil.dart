@@ -168,10 +168,20 @@ class Perfil extends ChangeNotifier {
     this.pista = pista;
   }
 
-  void quitarPista(String id) {
-    _pistas.removeWhere((p) => p.id == id);
-    if (_pista.id == id) _pista = Pista.boombap;
+  /// Quita una pista del usuario y devuelve cómo deshacerlo.
+  VoidCallback quitarPista(String id) {
+    final lugar = _pistas.indexWhere((p) => p.id == id);
+    if (lugar < 0) return () {};
+    final quitada = _pistas.removeAt(lugar);
+    final estaba = _pista.id == id;
+    if (estaba) _pista = Pista.boombap;
     _cambio();
+    return () {
+      if (_pistas.any((p) => p.id == id)) return;
+      _pistas.insert(lugar.clamp(0, _pistas.length), quitada);
+      if (estaba && _pista == Pista.boombap) _pista = quitada;
+      _cambio();
+    };
   }
 
   /// Anota un verso. [cierre] es su última palabra, si se pudo rimar.
@@ -267,8 +277,9 @@ class Perfil extends ChangeNotifier {
     for (final p in d['pistas'] as List? ?? const []) {
       _pistas.add(Pista.leer(p as Map<String, dynamic>));
     }
+    // Un video no queda puesto de una vez para otra: se elige de las guardadas.
     for (final p in [...Pista.values, ..._pistas]) {
-      if (p.id == d['pista']) _pista = p;
+      if (p.id == d['pista'] && p.youtube == null) _pista = p;
     }
     for (final r in d['rimas'] as List) {
       _rimas.add(
