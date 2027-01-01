@@ -4,6 +4,7 @@ import '../aprende/lecciones.dart';
 import '../cerebro/fonetica.dart';
 import '../cerebro/rimario.dart';
 import '../entrena/marcas.dart';
+import '../comunidad/comunidad.dart';
 import '../etapas/etapas.dart';
 import '../imagen/lamina.dart';
 import '../perfil/perfil.dart';
@@ -11,6 +12,7 @@ import '../tema.dart';
 import '../widgets/compartir.dart';
 import '../widgets/escenario.dart';
 import '../widgets/pagina.dart';
+import '../widgets/publicar.dart';
 
 enum _Filtro {
   todas('Todas'),
@@ -31,12 +33,18 @@ class MiPerfil extends StatefulWidget {
     required this.tildar,
     required this.onAprender,
     required this.onBatalla,
+    required this.onComunidad,
+    this.comunidad,
   });
 
   final Perfil perfil;
   final Tildar tildar;
   final VoidCallback onAprender;
   final VoidCallback onBatalla;
+  final ValueChanged<Comunidad> onComunidad;
+
+  /// Es null si no hay servidor.
+  final Comunidad? comunidad;
 
   @override
   State<MiPerfil> createState() => _MiPerfilState();
@@ -93,6 +101,24 @@ class _MiPerfilState extends State<MiPerfil> {
     ], titulo: rima.delBot ? 'Hipbot' : _perfil.nombre);
   }
 
+  Future<void> _publicar(Comunidad comunidad, RimaGuardada rima) async {
+    if (!await publicarRima(context, comunidad, _perfil, rima: rima)) return;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Rima publicada'),
+          behavior: SnackBarBehavior.floating,
+          persist: false,
+          action: SnackBarAction(
+            label: 'Ver',
+            onPressed: () => widget.onComunidad(comunidad),
+          ),
+        ),
+      );
+  }
+
   void _quitar(RimaGuardada rima) {
     final deshacer = _perfil.quitarRima(rima);
     ScaffoldMessenger.of(context)
@@ -136,13 +162,29 @@ class _MiPerfilState extends State<MiPerfil> {
           ),
         ],
         hijos: [
+          if (widget.comunidad case final comunidad?) ...[
+            const Subtitulo('Comunidad'),
+            Text(
+              'Lee lo que rapean los demás y comparte tus rimas.',
+              style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => widget.onComunidad(comunidad),
+              style: botonLleno(c),
+              child: const Text('Entrar a la comunidad'),
+            ),
+          ],
           const Subtitulo('Mi progreso'),
           _progreso(c),
           const Subtitulo('Rimas guardadas'),
           ..._rimas(c),
           const SizedBox(height: 28),
           Text(
-            'Tu perfil se guarda solo en este dispositivo.',
+            widget.comunidad == null
+                ? 'Tu perfil se guarda solo en este dispositivo.'
+                : 'Tu perfil se guarda solo en este dispositivo. Lo que '
+                      'publicas en la comunidad lo ve cualquiera.',
             style: TextStyle(fontSize: 14, height: 1.4, color: c.tinta),
           ),
           if (!_perfil.vacio)
@@ -306,6 +348,13 @@ class _MiPerfilState extends State<MiPerfil> {
                   ),
                 ),
                 Compartir(() => _lamina(r), soloIcono: true),
+                if (widget.comunidad case final comunidad?)
+                  IconButton(
+                    onPressed: () => _publicar(comunidad, r),
+                    tooltip: 'Publicar en la comunidad',
+                    color: c.tinta,
+                    icon: const Icon(Icons.campaign_outlined),
+                  ),
                 IconButton(
                   onPressed: () => _quitar(r),
                   tooltip: 'Quitar de guardadas',
