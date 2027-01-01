@@ -7,7 +7,7 @@
   "functions": {
     "api/voz.py": {
       "includeFiles": "api/_modelo/**",
-      "excludeFiles": "{android,assets,build,herramientas,ios,lib,test,web}/**",
+      "excludeFiles": "{android,assets,build,herramientas,ios,lib,portada,test,web}/**",
       "maxDuration": 30
     }
   }

@@ -50,3 +50,8 @@ app.*.map.json
 # El modelo de voz: herramientas/bajar_voz.sh
 /api/_modelo/
 __pycache__/
+
+# La portada web: herramientas/compilar_web.sh
+/portada/node_modules/
+/portada/dist/
+/portada/public/cerebro.js*

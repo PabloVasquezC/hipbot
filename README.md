@@ -42,9 +42,23 @@ equipo en Signing & Capabilities y ejecuta `flutter run`.
 El APK de release se firma con la clave de depuración. Antes de publicar en Google
 Play hay que configurar una clave propia en `android/app/build.gradle.kts`.
 
-## Versión web para probar
+## La web
 
-Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio.
+Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio:
+
+- https://hipbot.vercel.app es la portada, hecha en React (`portada/`): presenta la app
+  y lleva a ella.
+- https://hipbot.vercel.app/app/ es la app de Flutter, para probarla.
+
+Las imágenes, las fuentes y el léxico de la portada salen de `assets`; los textos de
+rivales, etapas y lecciones los escribe `herramientas/contenido_portada.dart`, y la
+batalla usa el cerebro de la app pasado a JavaScript (`lib/cerebro/para_la_web.dart`).
+Cuando la app esté en Google Play, basta con poner su enlace en `portada/src/enlaces.ts`.
+
+Para verla completa: `bash herramientas/compilar_web.sh` y después
+`python3 -m http.server -d build/web`. Para trabajar en ella, tras compilar una vez:
+`cd portada && npm run dev` (ahí no suenan las pistas ni abre la app).
+
 Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 
 ## Cómo piensa
