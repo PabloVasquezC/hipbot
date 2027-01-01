@@ -225,4 +225,26 @@ void main() {
     expect(Perfil(datos: datos).pista, Pista.boombap);
     expect(Perfil(datos: datos).pistas, isEmpty);
   });
+
+  test('un video no queda puesto al volver, pero sí guardado', () {
+    String? datos;
+    const video = Pista.propia(
+      id: 'propia-2',
+      nombre: 'Base',
+      bpm: 90,
+      youtube: 'M7lc1UVf-VE',
+    );
+    final perfil = Perfil(guardar: (d) async => datos = d)..guardarPista(video);
+    expect(perfil.pista, video);
+    final otro = Perfil(datos: datos);
+    expect(otro.pista, Pista.boombap);
+    expect(otro.pistas, [video]);
+
+    final deshacer = perfil.quitarPista(video.id);
+    expect(perfil.pista, Pista.boombap);
+    expect(perfil.pistas, isEmpty);
+    deshacer();
+    expect(perfil.pista, video);
+    expect(perfil.pistas, [video]);
+  });
 }
