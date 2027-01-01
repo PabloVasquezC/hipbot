@@ -56,6 +56,10 @@ abstract class Voz {
   /// El segundo de la pista que se está oyendo, o null si no suena.
   double? get avance;
 
+  /// Lleva el video que suena unos [segundos] más adelante. Falso si no puede o
+  /// si no queda tanto.
+  bool saltar(double segundos);
+
   /// Marca con baquetas cada golpe de la pista, más agudo en el uno.
   set marcarGolpes(bool valor);
   bool get puedeMarcarGolpes;

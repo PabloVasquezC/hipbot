@@ -194,6 +194,20 @@ class VozWeb implements Voz {
     return van == null ? null : van - _retraso;
   }
 
+  @override
+  bool saltar(double segundos) {
+    final van = avance, video = _video;
+    if (van == null || video == null || _suena?.youtube != video.id) {
+      return false;
+    }
+    final hasta = van + segundos;
+    // Tiene que quedar música para marcar el pulso ahí.
+    if (hasta > video.dura - 15) return false;
+    _suena = null;
+    video.ir(hasta);
+    return true;
+  }
+
   void _soltarFuente() {
     _suena = null;
     _fuente
