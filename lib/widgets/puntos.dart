@@ -15,12 +15,16 @@ class Puntos extends StatelessWidget {
     super.key,
     required this.lineas,
     required this.colores,
+    this.texto,
   });
 
   /// Uno por cada una de las [lineas].
   final List<Puntaje> puntajes;
   final List<String> lineas;
   final List<List<Tramo>> colores;
+
+  /// Lo que dice el botón, si no es el total.
+  final String? texto;
 
   @override
   Widget build(BuildContext context) => TextButton(
@@ -33,7 +37,7 @@ class Puntos extends StatelessWidget {
       builder: _detalle,
     ),
     style: botonTexto(Colores.de(context)),
-    child: Text(_contar(sumar(puntajes))),
+    child: Text(texto ?? _contar(sumar(puntajes))),
   );
 
   Widget _detalle(BuildContext context) {

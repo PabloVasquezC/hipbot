@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/aprende/lecciones.dart';
@@ -10,7 +8,6 @@ import 'package:hipbot/main.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
-import 'package:hipbot/voz/tempo.dart';
 import 'package:hipbot/voz/voz.dart';
 import 'package:hipbot/widgets/rapero.dart';
 import 'package:hipbot/widgets/consigna.dart';
@@ -19,128 +16,7 @@ import 'package:hipbot/widgets/marcha.dart';
 import 'package:hipbot/widgets/verso.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Anota lo que suena y deja que la prueba haga de usuario.
-class VozFalsa implements Voz {
-  final dichos = <String>[];
-  var adelantados = <String>[];
-  double? faltan;
-  Completer<String?>? _corte;
-  Pista? pista;
-  Rival? rival;
-  Completer<String?>? verso;
-  void Function(String)? alOir;
-  var cuentas = 0;
-
-  /// Los turnos del usuario que empezaron y los que cortó el reloj.
-  var turnos = 0, cortes = 0;
-
-  /// El reloj de la prueba.
-  DateTime Function() ahora = DateTime.now;
-  Falla? sinPermiso;
-
-  @override
-  var puedeEscuchar = true;
-  @override
-  Future<bool> sonarPista(Pista p) async {
-    if (sinPista) return false;
-    pista = p;
-    desdePista ??= ahora();
-    return true;
-  }
-
-  /// El navegador no dejó sonar la pista.
-  var sinPista = false;
-  DateTime? desdePista;
-  final guardadas = <String>{};
-  @override
-  double? get avance => pista == null
-      ? null
-      : ahora().difference(desdePista!).inMicroseconds / 1e6;
-  @override
-  bool marcarGolpes = false;
-  @override
-  bool get puedeMarcarGolpes => true;
-  Huella? huella;
-  @override
-  Future<Huella?> leerPista(Uint8List bytes) async => huella;
-  @override
-  Future<void> guardarPista(String id, Uint8List bytes) async =>
-      guardadas.add(id);
-  @override
-  Future<void> conservarPistas(Set<String> ids) async =>
-      guardadas.retainAll(ids);
-  @override
-  bool get puedeYoutube => true;
-  @override
-  Widget? video(Pista pista) =>
-      pista.youtube == null ? null : Placeholder(key: ValueKey(pista.youtube!));
-  @override
-  String? tituloDelVideo;
-  @override
-  void pararPista() => pista = desdePista = null;
-  @override
-  void preparar(Rival rival, Pista pista) {}
-  @override
-  Future<Pulso> contar(Rival rival, Pista pista) async {
-    cuentas++;
-    return _desdeAhora();
-  }
-
-  Pulso _desdeAhora() {
-    final desde = ahora();
-    return () => ahora().difference(desde).inMicroseconds / 1e6;
-  }
-
-  @override
-  Future<Pulso> rapear(
-    Future<String?> Function(int i) verso,
-    Rival rival,
-    Pista pista, {
-    double faltan = 0,
-    void Function(Pulso pulso)? alEmpezar,
-  }) async {
-    this.rival = rival;
-    this.faltan = faltan;
-    final corte = _corte = Completer();
-    for (var i = 0; ; i++) {
-      final v = await Future.any([verso(i), corte.future]);
-      if (corte.isCompleted || v == null) break;
-      dichos.add(v);
-      if (i == 0) alEmpezar?.call(_desdeAhora());
-    }
-    return _desdeAhora();
-  }
-
-  @override
-  void adelantar(List<String> versos, Rival rival) => adelantados = versos;
-  @override
-  Future<void> decir(String texto) async => dichos.add(texto);
-  @override
-  Future<String?> escuchar(
-    void Function(String) alOir, {
-    required bool conReloj,
-    String recien = '',
-    void Function()? alAbrir,
-  }) async {
-    if (sinPermiso case final falla?) throw FallaDeVoz(falla);
-    this.alOir = alOir;
-    final oido = verso = Completer();
-    alAbrir?.call();
-    return oido.future;
-  }
-
-  @override
-  void tuTurno() => turnos++;
-  @override
-  void cerrarVerso() => cortes++;
-  @override
-  void callar() {
-    if (_corte case final c? when !c.isCompleted) c.complete(null);
-    final v = verso;
-    verso = null;
-    if (v != null && !v.isCompleted) v.complete(null);
-  }
-}
+import 'apoyo/voz_falsa.dart';
 
 void main() {
   final lexico = File('assets/lexico.json').readAsStringSync();
@@ -778,6 +654,60 @@ void main() {
       expect(voz.marcarGolpes, isFalse);
       expect(find.byKey(const ValueKey('M7lc1UVf-VE')), findsOneWidget);
       await t.tap(find.byTooltip('Apagar la pista'));
+      await t.pump();
+    });
+
+    testWidgets('sin tempo en el título, el pulso se marca en tres partes', (
+      t,
+    ) async {
+      await abrir(t);
+      await t.ensureVisible(find.text('Usar un link de YouTube'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Usar un link de YouTube'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.widgetWithText(TextField, 'Link del video'),
+        'https://youtu.be/M7lc1UVf-VE',
+      );
+      await t.ensureVisible(find.text('Usar'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Usar'));
+      await t.pumpAndSettle();
+      voz.tituloDelVideo = 'Base de rap';
+      await t.tap(find.text('Escuchar'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+
+      // Una base a 80: un golpe cada 750 milésimas.
+      Future<void> marcar(int toques) async {
+        // Se espera hasta un golpe de la pista, que empieza en el segundo uno.
+        final resto = (voz.avance! - 1) % 0.75;
+        await t.pump(Duration(microseconds: ((0.75 - resto) * 1e6).round()));
+        for (var i = 0; i < toques; i++) {
+          if (i > 0) await t.pump(const Duration(milliseconds: 750));
+          await t.tap(
+            find.textContaining(RegExp('Toca aquí|Sigue|toques. M|Otra vez')),
+          );
+        }
+        await t.pump(const Duration(seconds: 3));
+      }
+
+      await marcar(10);
+      expect(find.textContaining('al menos 16'), findsOneWidget);
+      await marcar(16);
+      expect(voz.saltos, [15]);
+      expect(find.text('Otra vez: parte 2 de 3'), findsOneWidget);
+      expect(find.text('Falta el pulso'), findsOneWidget);
+      expect(voz.marcarGolpes, isFalse);
+      await marcar(8);
+      expect(voz.saltos, [15, 45]);
+      await marcar(8);
+      expect(voz.marcarGolpes, isTrue);
+      expect(voz.pista!.bpm, 80);
+      expect((voz.pista!.primerGolpe - 1) % 0.75, closeTo(0, 0.02));
+      await t.ensureVisible(find.text('Parar'));
+      await t.pump();
+      await t.tap(find.text('Parar'));
       await t.pump();
     });
 

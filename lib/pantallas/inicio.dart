@@ -4,15 +4,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
+import '../comunidad/comunidad.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/voz.dart';
 import 'aprende.dart';
 import 'batalla.dart';
+import 'calza.dart';
 import 'colorear.dart';
+import 'comunidad.dart';
+import 'entrena.dart';
 import 'etapas.dart';
 import 'leccion.dart';
 import 'mi_perfil.dart';
+import 'minuto.dart';
 import 'partida.dart';
 
 /// Los módulos de la app y la barra para moverse entre ellos.
@@ -22,11 +27,13 @@ class Inicio extends StatefulWidget {
     required this.cerebro,
     required this.perfil,
     required this.voz,
+    this.comunidad,
   });
 
   final Cerebro cerebro;
   final Perfil perfil;
   final Voz voz;
+  final Comunidad? comunidad;
 
   @override
   State<Inicio> createState() => _InicioState();
@@ -67,6 +74,29 @@ class _InicioState extends State<Inicio> {
     );
   }
 
+  void _abrirComunidad(Comunidad comunidad) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConAcento(
+          Colores.perfil,
+          child: PantallaComunidad(
+            comunidad: comunidad,
+            perfil: widget.perfil,
+            tildar: widget.cerebro.tildar,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _entrenar(Widget pantalla) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConAcento(Colores.entrena, child: pantalla),
+      ),
+    );
+  }
+
   void _abrirEtapa(int lugar, {bool reemplazar = false}) {
     final ruta = MaterialPageRoute<void>(
       builder: (_) => ConAcento(
@@ -96,7 +126,8 @@ class _InicioState extends State<Inicio> {
     builder: (_, _) => ConAcento(switch (_modulo) {
       0 => Color(widget.perfil.rival.escenario),
       1 => Colores.etapas,
-      2 => Colores.aprende,
+      2 => Colores.entrena,
+      3 => Colores.aprende,
       _ => Colores.perfil,
     }, child: Builder(builder: _modulos)),
   );
@@ -115,6 +146,23 @@ class _InicioState extends State<Inicio> {
             activa: _modulo == 0,
           ),
           ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
+          Entrena(
+            perfil: widget.perfil,
+            onCalza: () => _entrenar(
+              Calza(
+                cerebro: widget.cerebro,
+                perfil: widget.perfil,
+                voz: widget.voz,
+              ),
+            ),
+            onMinuto: () => _entrenar(
+              Minuto(
+                cerebro: widget.cerebro,
+                perfil: widget.perfil,
+                voz: widget.voz,
+              ),
+            ),
+          ),
           Aprende(
             perfil: widget.perfil,
             onAbrir: _abrirLeccion,
@@ -122,8 +170,10 @@ class _InicioState extends State<Inicio> {
           ),
           MiPerfil(
             perfil: widget.perfil,
-            onAprender: () => _ir(2),
+            onAprender: () => _ir(3),
             onBatalla: () => _ir(0),
+            comunidad: widget.comunidad,
+            onComunidad: _abrirComunidad,
           ),
         ],
       ),
@@ -153,6 +203,7 @@ class _InicioState extends State<Inicio> {
             for (final (icono, nombre) in const [
               (Icons.mic_none, 'Batalla'),
               (Icons.emoji_events_outlined, 'Etapas'),
+              (Icons.timer_outlined, 'Entrena'),
               (Icons.menu_book_outlined, 'Aprende'),
               (Icons.person_outline, 'Mi perfil'),
             ])

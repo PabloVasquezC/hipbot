@@ -2,7 +2,7 @@
 
 App móvil de freestyle en español para Android y iPhone: rapeas o escribes una
 línea y el bot te responde rimando, sobre una pista de rap. Las rimas se piensan en el
-dispositivo, sin servicios externos; la voz de los rivales la genera el servidor de la
+dispositivo, sin servicios externos, salvo lo que se comparte en la comunidad; la voz de los rivales la genera el servidor de la
 app. Pasar la voz a texto lo hace el navegador o el teléfono, que puede enviar el audio
 a su propio servicio (Google o Apple) y necesitar internet.
 
@@ -18,6 +18,14 @@ a su propio servicio (Google o Apple) y necesitar internet.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
+- **Entrena** (`lib/entrena/`): practicar sin rival, hablando o escribiendo, sobre la
+  pista elegida. En **Calza la rima** (`calza.dart`) bajan terminaciones por cinco
+  carriles, uno por vocal, y hay que decir una palabra que rime cuando tocan la línea.
+  Para sumar una terminación, agrégala a `terminaciones` con tres ejemplos.
+  En **Minuto libre** (`minuto.dart`) se rapea de corrido y al final se separan los
+  versos, se pintan, se puntúan con las mismas reglas de la batalla y se dice qué practicar.
+  `sesion.dart` lleva la pista, el micrófono y el reloj de los dos: otro entrenamiento
+  parte de ahí y de `lib/pantallas/entrenamiento.dart`. El perfil guarda los récords.
 - **Aprende** (`lib/aprende/`): lecciones de recursos literarios y estructuras
   poéticas (décima, copla, soneto…) con
   ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
@@ -26,6 +34,8 @@ a su propio servicio (Google o Apple) y necesitar internet.
   y la app pinta lo que rima.
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
+- **Comunidad** (`lib/comunidad/`, se abre desde Mi perfil): leer y publicar rimas propias
+  o del bot, reportar y bloquear. Solo aparece si la app tiene servidor: ver «Servidor».
 
 ## Correr la app
 
@@ -60,6 +70,28 @@ Para verla completa: `bash herramientas/compilar_web.sh` y después
 `cd portada && npm run dev` (ahí no suenan las pistas ni abre la app).
 
 Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
+
+## Servidor
+
+Lo que se comparte vive en [Supabase](https://supabase.com). `lib/servidor/servidor.dart`
+abre la conexión y la cuenta; todo lo que junte a más de una persona parte de ahí. Leer no
+pide cuenta. Para publicar se crea una anónima, con el nombre de MC y las normas aceptadas.
+
+La dirección y la clave pública del proyecto están en ese archivo. Para probar contra otro:
+
+```sh
+flutter run --dart-define=SERVIDOR=https://….supabase.co --dart-define=CLAVE_PUBLICA=…
+```
+
+`supabase/migrations` crea las tablas y las reglas: qué puede hacer cada uno, qué no se
+publica y cuánto por hora. En el proyecto hay que activar los ingresos anónimos
+(Authentication, Sign In / Providers). `supabase/tests/probar.sh` revisa las reglas en un
+Postgres local.
+
+Moderar se hace en el panel de Supabase. Con tres reportes una rima se oculta sola.
+`select * from privado.por_revisar` muestra lo reportado. Para devolver una rima, pon
+`revisada` en true y `oculta` en false en `rimas`; para sacar a alguien, `suspendido` en
+true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
 
 ## Cómo piensa
 

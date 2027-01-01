@@ -78,6 +78,7 @@ class Perfil extends ChangeNotifier {
   final _acentos = <Acentuacion, int>{};
   final _lecciones = <String>{};
   final _etapas = <String, int>{};
+  final _marcas = <String, int>{};
   final _rimas = <RimaGuardada>[];
   Rival _rival = Rival.hipbot;
   Pista _pista = Pista.boombap;
@@ -102,6 +103,9 @@ class Perfil extends ChangeNotifier {
 
   /// Las estrellas de una etapa, o 0 si no la ha superado.
   int estrellas(String etapa) => _etapas[etapa] ?? 0;
+
+  /// El récord de puntos de un entrenamiento, o 0 si no lo ha hecho.
+  int marca(String entrenamiento) => _marcas[entrenamiento] ?? 0;
 
   /// La primera etapa está abierta; las demás, al superar la anterior.
   bool abierta(int lugar) => lugar == 0 || estrellas(etapas[lugar - 1].id) > 0;
@@ -128,6 +132,7 @@ class Perfil extends ChangeNotifier {
       _versos == 0 &&
       _lecciones.isEmpty &&
       _etapas.isEmpty &&
+      _marcas.isEmpty &&
       _rimas.isEmpty &&
       _pistas.isEmpty;
 
@@ -181,6 +186,14 @@ class Perfil extends ChangeNotifier {
     _cambio();
   }
 
+  /// Guarda los [puntos] de un entrenamiento si son récord, y dice si lo son.
+  bool anotarMarca(String entrenamiento, int puntos) {
+    if (puntos <= marca(entrenamiento)) return false;
+    _marcas[entrenamiento] = puntos;
+    _cambio();
+    return true;
+  }
+
   /// Guarda una rima. Si va [enVezDe] otra, ocupa su lugar.
   void guardarRima(RimaGuardada rima, {RimaGuardada? enVezDe}) {
     if (rima == enVezDe) return;
@@ -218,6 +231,7 @@ class Perfil extends ChangeNotifier {
     _acentos.clear();
     _lecciones.clear();
     _etapas.clear();
+    _marcas.clear();
     _rimas.clear();
     _pistas.clear();
     _rival = Rival.hipbot;
@@ -234,6 +248,8 @@ class Perfil extends ChangeNotifier {
     _lecciones.addAll((d['lecciones'] as List).cast<String>());
     // Los perfiles anteriores a la versión 1.4.0 no traen etapas.
     _etapas.addAll((d['etapas'] as Map? ?? const {}).cast<String, int>());
+    // Los anteriores a la 1.16.0 no traen entrenamientos.
+    _marcas.addAll((d['marcas'] as Map? ?? const {}).cast<String, int>());
     _rival = Rival.values.asNameMap()[d['rival']] ?? _rival;
     // Los anteriores a la 1.13.0 no traen pistas propias.
     for (final p in d['pistas'] as List? ?? const []) {
@@ -263,6 +279,7 @@ class Perfil extends ChangeNotifier {
             },
             'lecciones': _lecciones.toList(),
             'etapas': _etapas,
+            'marcas': _marcas,
             'rival': _rival.name,
             'pista': _pista.id,
             'pistas': [for (final p in _pistas) p.anotar()],

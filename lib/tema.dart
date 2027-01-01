@@ -26,6 +26,7 @@ class Colores extends ThemeExtension<Colores> {
 
   /// El acento de cada módulo. El de la batalla es el del rival.
   static const etapas = Color(0xFFF0531C);
+  static const entrena = Color(0xFFB9D531);
   static const aprende = Color(0xFF1A7F73);
   static const perfil = Color(0xFF3F68C9);
 
