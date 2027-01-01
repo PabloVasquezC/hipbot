@@ -39,11 +39,14 @@ final _antesDeVocal = RegExp(r'^[^aeiouAIOWY]*');
 /// Lo que la vocal de [silaba] va después de su golpe, en segundos.
 ///
 /// Una sílaba se siente a tiempo un poco antes de su vocal, y más antes mientras
-/// más larga es su consonante: el «tiem» de «tiempo» suena desde la i. Es la
-/// regla de los centros perceptuales de Marcus (1981): cerca de un tercio de la
-/// consonante. Los largos son los de api/voz.py.
+/// más larga es su consonante (Marcus, 1981). El servicio dice dónde empieza a
+/// sonar la voz, que en «tiempo» es desde la i, así que esa i no cuenta. Con un
+/// quinto de la consonante, la voz queda pegada al golpe de la caja. Los largos
+/// son los de api/voz.py.
 double ataque(String silaba) {
-  final consonantes = _antesDeVocal.stringMatch(silaba)!.replaceAll('ˈ', '');
+  final consonantes = _antesDeVocal
+      .stringMatch(silaba)!
+      .replaceAll(RegExp('[ˈjw]'), '');
   var largo = 0.0;
   for (final sonido in consonantes.split('')) {
     largo += switch (sonido) {
@@ -52,7 +55,7 @@ double ataque(String silaba) {
       _ => 0.05,
     };
   }
-  return 0.35 * largo;
+  return 0.2 * largo;
 }
 
 /// Un golpe de baquetas en cada tiempo del compás, que empieza en [adelanto].
