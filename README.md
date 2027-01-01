@@ -133,6 +133,9 @@ Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
   la web. Sus condiciones piden que el video se vea, sin nada encima, y no dejan sacar el
   audio: el pulso lo marca el usuario. La voz sigue el reloj del video. Si el video se
   corta o vuelve a empezar, el compás se pierde un momento.
+  Al abrir la app un video no queda puesto: se elige de «Tus pistas guardadas».
+- La pista elegida se ve en una tornamesa (`lib/widgets/tornamesa.dart`), que se hace con
+  `herramientas/crear_tornamesa.py`. El vinilo de un video lleva su miniatura.
 - La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
   2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
 
