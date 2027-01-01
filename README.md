@@ -63,7 +63,7 @@ Lo que se comparte vive en [Supabase](https://supabase.com). `lib/servidor/servi
 abre la conexión y la cuenta; todo lo que junte a más de una persona parte de ahí. Leer no
 pide cuenta. Para publicar se crea una anónima, con el nombre de MC y las normas aceptadas.
 
-La app se compila con la dirección y la clave pública del proyecto:
+La dirección y la clave pública del proyecto están en ese archivo. Para probar contra otro:
 
 ```sh
 flutter run --dart-define=SERVIDOR=https://….supabase.co --dart-define=CLAVE_PUBLICA=…

@@ -7,11 +7,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// El proyecto de Supabase. Los dos datos son públicos: viajan en la app, y lo
 /// que cada uno puede hacer lo deciden las reglas de `supabase/migrations`.
-const _direccion = String.fromEnvironment('SERVIDOR');
-const _clave = String.fromEnvironment('CLAVE_PUBLICA');
+const _direccion = String.fromEnvironment(
+  'SERVIDOR',
+  defaultValue: 'https://rkojfnlforhooqhsynaa.supabase.co',
+);
+const _clave = String.fromEnvironment(
+  'CLAVE_PUBLICA',
+  defaultValue: 'sb_publishable_xY7pobW7rjgpl5meW2qR-g_KCmCACck',
+);
 
-/// Abre la conexión, o devuelve null si la app se compiló sin servidor o no se
-/// pudo abrir: lo demás funciona igual.
+/// Abre la conexión, o devuelve null si no se pudo abrir o si la app se compiló
+/// con `--dart-define=SERVIDOR=`, sin servidor: lo demás funciona igual.
 Future<SupabaseClient?> abrirServidor() async {
   if (_direccion.isEmpty || _clave.isEmpty) return null;
   try {
