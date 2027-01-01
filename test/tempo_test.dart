@@ -133,6 +133,55 @@ void main() {
     expect(tempoDeToques([0, 1, 5.6, 6, 6.1, 9, 9.2, 14, 20]), isNull);
   });
 
+  test('tres tandas repartidas dejan el pulso firme a los dos minutos', () {
+    final azar = Random(4);
+    double temblor() =>
+        0.025 *
+        sqrt(-2 * log(1 - azar.nextDouble())) *
+        cos(2 * pi * azar.nextDouble());
+    for (final bpm in [70.0, 83.4, 88.0, 92.31, 97.5, 106.0]) {
+      final golpe = 60 / bpm;
+      final errores = <double>[];
+      var perdidas = 0;
+      for (var vez = 0; vez < 200; vez++) {
+        List<double> tanda(int desde, int cuantos) => [
+          for (var i = 0; i < cuantos; i++) 5 + (desde + i) * golpe + temblor(),
+        ];
+        // La segunda, unos 20 segundos después; la tercera, otros 50 después.
+        final t = tempoDeToques(tanda(0, 16), [
+          tanda(16 + 20 ~/ golpe, 8),
+          tanda(24 + 70 ~/ golpe, 8),
+        ]);
+        if (t == null) {
+          perdidas++;
+          continue;
+        }
+        // Un compás de dos minutos más adelante, contado desde el primer uno.
+        final n = (120 / (4 * golpe)).round();
+        final cae = t.primerGolpe + n * 240 / t.bpm;
+        final vueltas = ((t.primerGolpe - 5) / (4 * golpe)).round();
+        errores.add((cae - 5 - (n + vueltas) * 4 * golpe).abs());
+      }
+      errores.sort();
+      final n = errores.length;
+      expect(perdidas, lessThan(3), reason: '$bpm');
+      expect(errores[n ~/ 2], lessThan(0.025), reason: '$bpm');
+      expect(errores[n * 9 ~/ 10], lessThan(0.06), reason: '$bpm');
+    }
+  });
+
+  test('la segunda tanda puede ir al doble, pero no a otro tempo', () {
+    List<double> tanda(double desde, double salto, int n) => [
+      for (var i = 0; i < n; i++) desde + i * salto,
+    ];
+    final primera = tanda(2, 0.75, 16);
+    final t = tempoDeToques(primera, [tanda(2 + 50.5 * 0.75, 0.375, 10)])!;
+    expect(t.bpm, 80);
+    expect(error(t, 2), lessThan(0.001));
+    expect(tempoDeToques(primera, [tanda(40, 0.6, 10)]), isNull);
+    expect(tempoDeToques(primera, [tanda(2 + 50.45 * 0.75, 0.75, 8)]), isNull);
+  });
+
   test('el bucle da vueltas de compases enteros', () {
     const p = Pista.propia(id: 'a', nombre: 'a', bpm: 120, primerGolpe: 0.5);
     expect(p.bucle(10), (0.5, 8.5));
@@ -175,5 +224,27 @@ void main() {
     otro.quitarPista(mia.id);
     expect(Perfil(datos: datos).pista, Pista.boombap);
     expect(Perfil(datos: datos).pistas, isEmpty);
+  });
+
+  test('un video no queda puesto al volver, pero sí guardado', () {
+    String? datos;
+    const video = Pista.propia(
+      id: 'propia-2',
+      nombre: 'Base',
+      bpm: 90,
+      youtube: 'M7lc1UVf-VE',
+    );
+    final perfil = Perfil(guardar: (d) async => datos = d)..guardarPista(video);
+    expect(perfil.pista, video);
+    final otro = Perfil(datos: datos);
+    expect(otro.pista, Pista.boombap);
+    expect(otro.pistas, [video]);
+
+    final deshacer = perfil.quitarPista(video.id);
+    expect(perfil.pista, Pista.boombap);
+    expect(perfil.pistas, isEmpty);
+    deshacer();
+    expect(perfil.pista, video);
+    expect(perfil.pistas, [video]);
   });
 }

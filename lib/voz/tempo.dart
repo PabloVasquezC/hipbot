@@ -365,42 +365,113 @@ double _cerca(double x, double vuelta) {
   return min(resto, vuelta - resto);
 }
 
-/// Los toques que hacen falta para marcar un pulso.
+/// Los toques que hacen falta para marcar un pulso, si algo más dice el tempo.
 const toquesMinimos = 8;
+
+/// Los que hacen falta cuando el tempo sale solo de los toques. Con menos, no se
+/// sabría cuántos golpes hay hasta la tanda siguiente.
+const toquesSinTempo = 16;
+
+/// Lo que se aleja del golpe alguien que marca el pulso, en segundos.
+const _temblor = 0.03;
 
 /// El pulso que marcó el usuario tocando en cada golpe, con el uno en el primer
 /// toque. [toques] son segundos de la pista. Null si faltan o no son parejos.
-Tempo? tempoDeToques(List<double> toques) {
+///
+/// [otras] son tandas marcadas en otras partes de la pista, desde cualquier
+/// golpe. Un tempo sacado de pocos segundos se corre a la larga; dos tandas
+/// lejanas lo dejan firme.
+Tempo? tempoDeToques(
+  List<double> toques, [
+  List<List<double>> otras = const [],
+]) {
+  final primera = _contar(toques);
+  if (toques.length < toquesMinimos || primera == null) return null;
+  final puntos = [
+    for (final (i, g) in primera.golpes.indexed) (g.toDouble(), toques[i]),
+  ];
+  var (salto, cero) = _recta(puntos);
+  for (final tanda in otras) {
+    final cuenta = _contar(tanda);
+    if (cuenta == null) return null;
+    // Puede haber tocado al doble o a la mitad que antes.
+    final veces = [0.5, 1.0, 2.0].reduce((a, b) {
+      double lejos(double v) => (log(cuenta.salto / salto / v)).abs();
+      return lejos(a) < lejos(b) ? a : b;
+    });
+    if ((cuenta.salto / salto / veces - 1).abs() > 0.06) return null;
+    final sueltos = [
+      for (final (i, g) in cuenta.golpes.indexed)
+        (tanda[i] - cero) / salto - g * veces,
+    ];
+    final corrido = sueltos.reduce((a, b) => a + b) / sueltos.length;
+    final unidad = min(1.0, veces);
+    final desde = (corrido / unidad).round() * unidad;
+    if ((corrido - desde).abs() > 0.4 * unidad) return null;
+    for (final (i, g) in cuenta.golpes.indexed) {
+      puntos.add((desde + g * veces, tanda[i]));
+    }
+    (salto, cero) = _recta(puntos);
+  }
+
+  final tocado = 60 / salto;
+  var bpm = bpmDeRap(tocado);
+  final mediaG = puntos.fold(0.0, (a, p) => a + p.$1) / puntos.length;
+  final ancho = sqrt(
+    puntos.fold(0.0, (a, p) => a + (p.$1 - mediaG) * (p.$1 - mediaG)),
+  );
+  // El centro de los toques es su punto más firme: se da el uno más cercano.
+  final centro = cero + mediaG * salto;
+  // El uno cae en el primer toque, y cada cuatro golpes de rap desde ahí.
+  final compas = 4 * tocado / bpm;
+  final uno = (mediaG / compas).round() * compas;
+  // Casi todas las bases tienen un tempo redondo: se acerca a él si los toques
+  // no alcanzan a distinguirlos.
+  final duda = _temblor / ancho / salto;
+  for (final (paso, dudas) in const [(1.0, 3.0), (0.5, 2.0)]) {
+    final redondo = (bpm / paso).round() * paso;
+    if ((redondo / bpm - 1).abs() < min(0.004, max(0.0002, dudas * duda))) {
+      bpm = redondo;
+      break;
+    }
+  }
+  return Tempo(bpm, centro + (uno - mediaG) / (compas / 4) * 60 / bpm);
+}
+
+/// El número de golpe de cada toque y lo que hay entre golpes. Null si no son
+/// parejos.
+({List<int> golpes, double salto})? _contar(List<double> toques) {
   if (toques.length < toquesMinimos) return null;
   final saltos = [
     for (var i = 1; i < toques.length; i++) toques[i] - toques[i - 1],
   ]..sort();
   final tipico = saltos[saltos.length ~/ 2];
   if (tipico <= 0.15) return null;
-  // El número de golpe de cada toque: si se saltó uno, se cuenta igual.
   final golpes = <int>[0];
   for (var i = 1; i < toques.length; i++) {
+    // Si se saltó uno, se cuenta igual.
     final van = ((toques[i] - toques[i - 1]) / tipico).round();
     if (van < 1 || van > 4) return null;
     golpes.add(golpes.last + van);
   }
-  final n = toques.length;
-  final mediaG = golpes.reduce((a, b) => a + b) / n;
-  final mediaT = toques.reduce((a, b) => a + b) / n;
-  var arriba = 0.0, abajo = 0.0;
-  for (var i = 0; i < n; i++) {
-    arriba += (golpes[i] - mediaG) * (toques[i] - mediaT);
-    abajo += (golpes[i] - mediaG) * (golpes[i] - mediaG);
+  final (salto, _) = _recta([
+    for (final (i, g) in golpes.indexed) (g.toDouble(), toques[i]),
+  ]);
+  return (golpes: golpes, salto: salto);
+}
+
+/// La recta que mejor pasa por los [puntos]: cuánto sube y dónde parte.
+(double, double) _recta(List<(double, double)> puntos) {
+  var x = 0.0, y = 0.0;
+  for (final p in puntos) {
+    x += p.$1 / puntos.length;
+    y += p.$2 / puntos.length;
   }
-  final salto = arriba / abajo;
-  final tocado = 60 / salto;
-  var bpm = bpmDeRap(tocado);
-  // El centro de los toques es su punto más firme: se da el uno más cercano a él.
-  final primero = mediaT - mediaG * salto;
-  final compas = 4 * salto * tocado / bpm;
-  final uno = primero + ((mediaT - primero) / compas).round() * compas;
-  // Nadie toca con centésimas: se acerca al medio punto si calza.
-  final redondo = (bpm * 2).round() / 2;
-  if ((redondo - bpm).abs() / bpm < 0.004) bpm = redondo;
-  return Tempo(bpm, uno);
+  var arriba = 0.0, abajo = 0.0;
+  for (final p in puntos) {
+    arriba += (p.$1 - x) * (p.$2 - y);
+    abajo += (p.$1 - x) * (p.$1 - x);
+  }
+  final sube = arriba / abajo;
+  return (sube, y - x * sube);
 }

@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../entrena/marcas.dart';
 import '../entrena/minuto.dart';
 import '../entrena/sesion.dart';
+import '../imagen/lamina.dart';
 import '../tema.dart';
 import '../widgets/analisis.dart';
+import '../widgets/compartir.dart';
 import '../widgets/escenario.dart';
 import '../widgets/guardar.dart';
 import '../widgets/opciones.dart';
@@ -251,7 +253,15 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
         porQueCorregir:
             'Si el micrófono entendió mal, arréglalo y vuelvo a contar.',
         alCorregir: _corregir,
-        acciones: [Guardar(a.lineas, widget.perfil, delBot: false)],
+        acciones: [
+          Guardar(a.lineas, widget.perfil, delBot: false),
+          Compartir(
+            () => Lamina([
+              Estrofa(a.lineas, a.rimario.tramos),
+            ], titulo: widget.perfil.nombre),
+            soloIcono: true,
+          ),
+        ],
       ),
       const SizedBox(height: 20),
       ...botonesDelFinal(c, 'Rapear otra vez'),

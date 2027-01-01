@@ -141,6 +141,8 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
     SelectorDePistas(
       perfil: widget.perfil,
       voz: widget.voz,
+      suena: _probando,
+      alAlternar: _alternarPrueba,
       alElegir: (pista) {
         setState(() {
           widget.perfil.pista = pista;
@@ -154,15 +156,6 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
         if (ajustando) _callarPrueba();
         setState(() => _ajustando = ajustando);
       },
-    ),
-    Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: _alternarPrueba,
-        style: botonTexto(c),
-        icon: Icon(_probando ? Icons.stop : Icons.play_arrow),
-        label: Text(_probando ? 'Parar la pista' : 'Oír la pista'),
-      ),
     ),
     const SizedBox(height: 12),
     if (aviso case final aviso?)

@@ -125,6 +125,9 @@ class VozNativa implements Voz {
       ? null
       : _posicion + _desdeAviso.elapsedMicroseconds / 1e6;
 
+  @override
+  bool saltar(double segundos) => false;
+
   // Sin el reloj del audio no hay cómo poner baquetas justo en el golpe.
   @override
   bool get puedeMarcarGolpes => false;

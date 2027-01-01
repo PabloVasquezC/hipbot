@@ -2,7 +2,7 @@
 
 App móvil de freestyle en español para Android y iPhone: rapeas o escribes una
 línea y el bot te responde rimando, sobre una pista de rap. Las rimas se piensan en el
-dispositivo, sin servicios externos; la voz de los rivales la genera el servidor de la
+dispositivo, sin servicios externos, salvo lo que se comparte en la comunidad; la voz de los rivales la genera el servidor de la
 app. Pasar la voz a texto lo hace el navegador o el teléfono, que puede enviar el audio
 a su propio servicio (Google o Apple) y necesitar internet.
 
@@ -34,8 +34,14 @@ a su propio servicio (Google o Apple) y necesitar internet.
   y la app pinta lo que rima. En **Analiza una canción** (`lib/pantallas/cancion.dart`, solo
   en la web) eliges un archivo de audio y su letra aparece pintada mientras suena, con
   puntaje: ver «Transcribir canciones».
+- **Compartir imagen** (`lib/imagen/`): de la batalla, Minuto libre, Colorea tus rimas y
+  las rimas guardadas sale una imagen con la letra pintada, sin botones. `lamina.dart` la
+  dibuja y `entrega.dart` la comparte o la descarga. Para ofrecerla en otra pantalla, usa
+  el botón `Compartir` (`lib/widgets/compartir.dart`).
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
+- **Comunidad** (`lib/comunidad/`, se abre desde Mi perfil): leer y publicar rimas propias
+  o del bot, reportar y bloquear. Solo aparece si la app tiene servidor: ver «Servidor».
 
 ## Correr la app
 
@@ -52,9 +58,23 @@ equipo en Signing & Capabilities y ejecuta `flutter run`.
 El APK de release se firma con la clave de depuración. Antes de publicar en Google
 Play hay que configurar una clave propia en `android/app/build.gradle.kts`.
 
-## Versión web para probar
+## La web
 
-Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio.
+Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio:
+
+- https://hipbot.vercel.app es la portada, hecha en React (`portada/`): presenta la app
+  y lleva a ella.
+- https://hipbot.vercel.app/app/ es la app de Flutter, para probarla.
+
+Las imágenes, las fuentes y el léxico de la portada salen de `assets`; los textos de
+rivales, etapas y lecciones los escribe `herramientas/contenido_portada.dart`, y la
+batalla usa el cerebro de la app pasado a JavaScript (`lib/cerebro/para_la_web.dart`).
+Cuando la app esté en Google Play, basta con poner su enlace en `portada/src/enlaces.ts`.
+
+Para verla completa: `bash herramientas/compilar_web.sh` y después
+`python3 -m http.server -d build/web`. Para trabajar en ella, tras compilar una vez:
+`cd portada && npm run dev` (ahí no suenan las pistas ni abre la app).
+
 Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 
 ## Transcribir canciones
@@ -66,6 +86,28 @@ se baja de Hugging Face la primera vez. Con tarjeta gráfica usa WebGPU; sin ell
 puede demorar más que la canción. `lib/cancion/letra.dart` separa las palabras en versos y
 saca lo que el modelo inventa. Los links de YouTube no sirven aquí: sus condiciones prohíben
 sacar el audio.
+
+## Servidor
+
+Lo que se comparte vive en [Supabase](https://supabase.com). `lib/servidor/servidor.dart`
+abre la conexión y la cuenta; todo lo que junte a más de una persona parte de ahí. Leer no
+pide cuenta. Para publicar se crea una anónima, con el nombre de MC y las normas aceptadas.
+
+La dirección y la clave pública del proyecto están en ese archivo. Para probar contra otro:
+
+```sh
+flutter run --dart-define=SERVIDOR=https://….supabase.co --dart-define=CLAVE_PUBLICA=…
+```
+
+`supabase/migrations` crea las tablas y las reglas: qué puede hacer cada uno, qué no se
+publica y cuánto por hora. En el proyecto hay que activar los ingresos anónimos
+(Authentication, Sign In / Providers). `supabase/tests/probar.sh` revisa las reglas en un
+Postgres local.
+
+Moderar se hace en el panel de Supabase. Con tres reportes una rima se oculta sola.
+`select * from privado.por_revisar` muestra lo reportado. Para devolver una rima, pon
+`revisada` en true y `oculta` en false en `rimas`; para sacar a alguien, `suspendido` en
+true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
 
 ## Cómo piensa
 
@@ -145,6 +187,9 @@ sacar el audio.
   la web. Sus condiciones piden que el video se vea, sin nada encima, y no dejan sacar el
   audio: el pulso lo marca el usuario. La voz sigue el reloj del video. Si el video se
   corta o vuelve a empezar, el compás se pierde un momento.
+  Al abrir la app un video no queda puesto: se elige de «Tus pistas guardadas».
+- La pista elegida se ve en una tornamesa (`lib/widgets/tornamesa.dart`), que se hace con
+  `herramientas/crear_tornamesa.py`. El vinilo de un video lleva su miniatura.
 - La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
   2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
 

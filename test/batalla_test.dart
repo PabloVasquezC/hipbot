@@ -13,6 +13,7 @@ import 'package:hipbot/widgets/rapero.dart';
 import 'package:hipbot/widgets/consigna.dart';
 import 'package:hipbot/widgets/escenario.dart';
 import 'package:hipbot/widgets/marcha.dart';
+import 'package:hipbot/widgets/tornamesa.dart';
 import 'package:hipbot/widgets/verso.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -655,6 +656,104 @@ void main() {
       expect(find.byKey(const ValueKey('M7lc1UVf-VE')), findsOneWidget);
       await t.tap(find.byTooltip('Apagar la pista'));
       await t.pump();
+    });
+
+    testWidgets('sin tempo en el título, el pulso se marca en tres partes', (
+      t,
+    ) async {
+      await abrir(t);
+      await t.ensureVisible(find.text('Usar un link de YouTube'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Usar un link de YouTube'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.widgetWithText(TextField, 'Link del video'),
+        'https://youtu.be/M7lc1UVf-VE',
+      );
+      await t.ensureVisible(find.text('Usar'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Usar'));
+      await t.pumpAndSettle();
+      voz.tituloDelVideo = 'Base de rap';
+      await t.tap(find.text('Escuchar'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+
+      // Una base a 80: un golpe cada 750 milésimas.
+      Future<void> marcar(int toques) async {
+        // Se espera hasta un golpe de la pista, que empieza en el segundo uno.
+        final resto = (voz.avance! - 1) % 0.75;
+        await t.pump(Duration(microseconds: ((0.75 - resto) * 1e6).round()));
+        for (var i = 0; i < toques; i++) {
+          if (i > 0) await t.pump(const Duration(milliseconds: 750));
+          await t.tap(
+            find.textContaining(RegExp('Toca aquí|Sigue|toques. M|Otra vez')),
+          );
+        }
+        await t.pump(const Duration(seconds: 3));
+      }
+
+      await marcar(10);
+      expect(find.textContaining('al menos 16'), findsOneWidget);
+      await marcar(16);
+      expect(voz.saltos, [15]);
+      expect(find.text('Otra vez: parte 2 de 3'), findsOneWidget);
+      expect(find.text('Falta el pulso'), findsOneWidget);
+      expect(voz.marcarGolpes, isFalse);
+      await marcar(8);
+      expect(voz.saltos, [15, 45]);
+      await marcar(8);
+      expect(voz.marcarGolpes, isTrue);
+      expect(voz.pista!.bpm, 80);
+      expect((voz.pista!.primerGolpe - 1) % 0.75, closeTo(0, 0.02));
+      await t.ensureVisible(find.text('Parar'));
+      await t.pump();
+      await t.tap(find.text('Parar'));
+      await t.pump();
+    });
+
+    testWidgets('un video guardado se elige de la lista y se borra', (t) async {
+      const video = Pista.propia(
+        id: 'x',
+        nombre: 'Base pesada',
+        bpm: 92,
+        youtube: 'M7lc1UVf-VE',
+      );
+      perfil
+        ..guardarPista(video)
+        ..pista = Pista.boombap;
+      await abrir(t);
+      await tocar(t, 'Base pesada');
+      await t.pumpAndSettle();
+      expect(voz.pista, video);
+      expect(t.widget<Tornamesa>(find.byType(Tornamesa)).suena, isTrue);
+      await tocar(t, 'Parar');
+      await t.pumpAndSettle();
+      expect(voz.pista, isNull);
+
+      // Pegar el mismo link usa la guardada, sin marcar el pulso otra vez.
+      await tocar(t, 'Lo-fi');
+      await t.pumpAndSettle();
+      await tocar(t, 'Usar un link de YouTube');
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.widgetWithText(TextField, 'Link del video'),
+        'https://youtu.be/M7lc1UVf-VE',
+      );
+      await tocar(t, 'Usar');
+      await t.pumpAndSettle();
+      expect(voz.pista, video);
+
+      final borrar = find.byTooltip('Borrar Base pesada');
+      await t.ensureVisible(borrar);
+      await t.pumpAndSettle();
+      await t.tap(borrar);
+      await t.pumpAndSettle();
+      expect(voz.pista, isNull);
+      expect(find.text('Base pesada'), findsNothing);
+      await t.tap(find.text('Deshacer'));
+      await t.pumpAndSettle();
+      expect(perfil.pistas, [video]);
     });
 
     testWidgets('si la pista no suena, lo dice y no sigue', (t) async {

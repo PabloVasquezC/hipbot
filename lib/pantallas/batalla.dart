@@ -10,11 +10,13 @@ import '../cerebro/fonetica.dart';
 import '../cerebro/pares.dart';
 import '../cerebro/puntaje.dart';
 import '../cerebro/temas.dart';
+import '../imagen/lamina.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
 import '../voz/rivales.dart';
 import '../voz/voz.dart';
+import '../widgets/compartir.dart';
 import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/guardar.dart';
@@ -24,6 +26,7 @@ import '../widgets/pagina.dart';
 import '../widgets/puntos.dart';
 import '../widgets/rapero.dart';
 import '../widgets/selector_pistas.dart';
+import '../widgets/tornamesa.dart';
 import '../widgets/verso.dart';
 
 /// Un turno: lo que tiró el usuario y lo que contestó el bot.
@@ -791,7 +794,13 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
             // Solo cabe uno: si se ve otra pantalla, el suyo manda.
             if (!_ajustando && widget.activa)
               if (_voz.video(_pista) case final video?)
-                SizedBox(height: 202, child: video),
+                FranjaDeVideo(
+                  pista: _pista,
+                  suena: _pistaSuena,
+                  // Antes de batallar ya se ve más abajo, al elegir la pista.
+                  conTornamesa: _turnos.isNotEmpty,
+                  video: video,
+                ),
             Expanded(
               child: SafeArea(
                 top: false,
@@ -920,7 +929,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           color: c.tinta,
           tooltip: _pistaSuena ? 'Apagar la pista' : 'Poner la pista',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Icon(_pistaSuena ? Icons.music_note : Icons.music_off),
+          icon: Vinilo(pista: _pista, suena: _pistaSuena, lado: 36),
         ),
       ],
     ),
@@ -1041,6 +1050,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           perfil: widget.perfil,
           voz: _voz,
           alElegir: _elegirPista,
+          suena: _pistaSuena,
+          alAlternar: _alternarPista,
           alAjustar: (ajustando) {
             if (ajustando) _silencio();
             setState(() => _ajustando = ajustando);
@@ -1449,11 +1460,29 @@ class _TurnoVista extends StatelessWidget {
                       ),
                       child: Text(nombre),
                     ),
+                Compartir(() => _lamina(r!)),
               ],
             ),
           ),
       ],
     );
+  }
+
+  Lamina _lamina(Contestacion r) {
+    final nombre = perfil.nombre;
+    final mias = turno.lineas.length;
+    return Lamina([
+      Estrofa(
+        turno.lineas,
+        r.colores.take(mias).toList(),
+        quien: nombre.isEmpty ? 'Yo' : nombre,
+      ),
+      Estrofa(
+        [for (final v in r.versos) v.texto],
+        r.colores.skip(mias).toList(),
+        quien: rival,
+      ),
+    ], titulo: nombre.isEmpty ? 'Contra $rival' : '$nombre contra $rival');
   }
 }
 

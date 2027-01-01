@@ -53,3 +53,8 @@ __pycache__/
 
 # La biblioteca que transcribe canciones: herramientas/bajar_oido.sh
 /web/oido/
+
+# La portada web: herramientas/compilar_web.sh
+/portada/node_modules/
+/portada/dist/
+/portada/public/cerebro.js*

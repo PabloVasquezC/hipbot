@@ -11,6 +11,7 @@ import '../voz/tempo.dart';
 import '../voz/voz.dart';
 import 'elegir_audio.dart';
 import 'pagina.dart';
+import 'tornamesa.dart';
 
 /// Un archivo más grande que esto no es una pista.
 const _pesoMaximo = 80 * 1024 * 1024;
@@ -23,6 +24,8 @@ class SelectorDePistas extends StatefulWidget {
     required this.voz,
     required this.alElegir,
     required this.alAjustar,
+    required this.suena,
+    required this.alAlternar,
     this.elegirArchivo = elegirAudio,
   });
 
@@ -32,6 +35,10 @@ class SelectorDePistas extends StatefulWidget {
 
   /// Avisa que se abre, y que se cierra, la pantalla que ajusta una pista.
   final ValueChanged<bool> alAjustar;
+
+  /// Si la pista elegida está sonando, y cómo ponerla o pararla.
+  final bool suena;
+  final VoidCallback alAlternar;
   final Future<(String, Uint8List)?> Function() elegirArchivo;
 
   @override
@@ -114,6 +121,10 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
       _pideLink = false;
     });
     _link.clear();
+    for (final p in _perfil.pistas) {
+      // Ya tiene su pulso marcado.
+      if (p.youtube == video) return widget.alElegir(p);
+    }
     await _ajustar(
       Pista.propia(
         id: _idNuevo(),
@@ -162,6 +173,25 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
     if (ajuste?.pista case final lista?) widget.alElegir(lista);
   }
 
+  void _borrar(Pista p) {
+    // Avisar que se ajusta apaga la pista, que puede ser esta.
+    final puesta = p.id == _perfil.pista.id;
+    if (puesta) widget.alAjustar(true);
+    // El archivo se queda hasta que la app se abra otra vez, por si se deshace.
+    final deshacer = _perfil.quitarPista(p.id);
+    if (puesta) widget.alAjustar(false);
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Pista borrada'),
+          behavior: SnackBarBehavior.floating,
+          persist: false,
+          action: SnackBarAction(label: 'Deshacer', onPressed: deshacer),
+        ),
+      );
+  }
+
   Widget _ficha(Colores c, Pista p) {
     final elegida = p.id == _perfil.pista.id;
     return ChoiceChip(
@@ -182,6 +212,137 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
     );
   }
 
+  /// La pista elegida en la tornamesa, con su nombre y cómo oírla.
+  Widget _puesta(Colores c, Pista p) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 330),
+      child: Column(
+        children: [
+          GestureDetector(
+            onTap: widget.alAlternar,
+            excludeFromSemantics: true,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Tornamesa(pista: p, suena: widget.suena),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p.nombre,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: titular(c.tinta, 21),
+                    ),
+                    Text(
+                      _detalle(p),
+                      style: TextStyle(fontSize: 15, color: c.apagada),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                onPressed: widget.alAlternar,
+                style: botonLleno(c),
+                icon: Icon(widget.suena ? Icons.stop : Icons.play_arrow),
+                label: Text(widget.suena ? 'Parar' : 'Oír'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  static String _detalle(Pista p) {
+    final tempo = '${p.bpm.round()} golpes por minuto';
+    return p.youtube == null ? tempo : 'YouTube, $tempo';
+  }
+
+  Widget _guardada(Colores c, Pista p) {
+    final elegida = p.id == _perfil.pista.id;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: c.tarjeta,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: BorderSide(color: elegida ? c.acento : c.borde),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: elegida,
+                child: InkWell(
+                  onTap: () => widget.alElegir(p),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Row(
+                      children: [
+                        Vinilo(
+                          pista: p,
+                          suena: elegida && widget.suena,
+                          lado: 52,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.nombre,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.tinta,
+                                ),
+                              ),
+                              Text(
+                                p.youtube == null ? 'Archivo tuyo' : 'YouTube',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: c.apagada,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: () => _ajustar(p),
+              color: c.tinta,
+              tooltip: 'Ajustar ${p.nombre}',
+              icon: const Icon(Icons.tune),
+            ),
+            IconButton(
+              onPressed: () => _borrar(p),
+              color: c.tinta,
+              tooltip: 'Borrar ${p.nombre}',
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Colores.de(context);
@@ -189,27 +350,29 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
     return ListenableBuilder(
       listenable: _perfil,
       builder: (context, _) {
-        final elegida = _perfil.pista;
+        final guardadas = _perfil.pistas.reversed;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _puesta(c, _perfil.pista),
+            const SizedBox(height: 16),
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [
-                for (final p in [...Pista.values, ..._perfil.pistas])
-                  _ficha(c, p),
-              ],
+              children: [for (final p in Pista.values) _ficha(c, p)],
             ),
+            if (guardadas.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Tus pistas guardadas',
+                style: letra.copyWith(fontWeight: FontWeight.w600),
+              ),
+              for (final p in guardadas) _guardada(c, p),
+              const SizedBox(height: 8),
+            ],
             Wrap(
               spacing: 4,
               children: [
-                if (elegida.propia)
-                  TextButton(
-                    onPressed: () => _ajustar(elegida),
-                    style: botonTexto(c),
-                    child: const Text('Ajustar o borrar esta pista'),
-                  ),
                 TextButton(
                   onPressed: _leyendo ? null : _cargarArchivo,
                   style: botonTexto(c),

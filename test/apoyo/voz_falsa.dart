@@ -44,6 +44,16 @@ class VozFalsa implements Voz {
   double? get avance => pista == null
       ? null
       : ahora().difference(desdePista!).inMicroseconds / 1e6;
+  final saltos = <double>[];
+  @override
+  bool saltar(double segundos) {
+    saltos.add(segundos);
+    desdePista = desdePista!.subtract(
+      Duration(microseconds: (segundos * 1e6).round()),
+    );
+    return true;
+  }
+
   @override
   bool marcarGolpes = false;
   @override

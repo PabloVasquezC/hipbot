@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../aprende/lecciones.dart';
 import '../cancion/transcriptor.dart';
 import '../cerebro/cerebro.dart';
+import '../comunidad/comunidad.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/voz.dart';
@@ -13,6 +14,7 @@ import 'batalla.dart';
 import 'calza.dart';
 import 'cancion.dart';
 import 'colorear.dart';
+import 'comunidad.dart';
 import 'entrena.dart';
 import 'etapas.dart';
 import 'leccion.dart';
@@ -27,11 +29,13 @@ class Inicio extends StatefulWidget {
     required this.cerebro,
     required this.perfil,
     required this.voz,
+    this.comunidad,
   });
 
   final Cerebro cerebro;
   final Perfil perfil;
   final Voz voz;
+  final Comunidad? comunidad;
 
   @override
   State<Inicio> createState() => _InicioState();
@@ -66,7 +70,22 @@ class _InicioState extends State<Inicio> {
       MaterialPageRoute<void>(
         builder: (_) => ConAcento(
           Colores.aprende,
-          child: Colorear(tildar: widget.cerebro.tildar),
+          child: Colorear(tildar: widget.cerebro.tildar, perfil: widget.perfil),
+        ),
+      ),
+    );
+  }
+
+  void _abrirComunidad(Comunidad comunidad) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConAcento(
+          Colores.perfil,
+          child: PantallaComunidad(
+            comunidad: comunidad,
+            perfil: widget.perfil,
+            tildar: widget.cerebro.tildar,
+          ),
         ),
       ),
     );
@@ -168,8 +187,11 @@ class _InicioState extends State<Inicio> {
           ),
           MiPerfil(
             perfil: widget.perfil,
+            tildar: widget.cerebro.tildar,
             onAprender: () => _ir(3),
             onBatalla: () => _ir(0),
+            comunidad: widget.comunidad,
+            onComunidad: _abrirComunidad,
           ),
         ],
       ),
