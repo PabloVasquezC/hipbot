@@ -18,6 +18,14 @@ a su propio servicio (Google o Apple) y necesitar internet.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
+- **Entrena** (`lib/entrena/`): practicar sin rival, hablando o escribiendo, sobre la
+  pista elegida. En **Calza la rima** (`calza.dart`) bajan terminaciones por cinco
+  carriles, uno por vocal, y hay que decir una palabra que rime cuando tocan la línea.
+  Para sumar una terminación, agrégala a `terminaciones` con tres ejemplos.
+  En **Minuto libre** (`minuto.dart`) se rapea de corrido y al final se separan los
+  versos, se pintan, se puntúan con las mismas reglas de la batalla y se dice qué practicar.
+  `sesion.dart` lleva la pista, el micrófono y el reloj de los dos: otro entrenamiento
+  parte de ahí y de `lib/pantallas/entrenamiento.dart`. El perfil guarda los récords.
 - **Aprende** (`lib/aprende/`): lecciones de recursos literarios y estructuras
   poéticas (décima, copla, soneto…) con
   ejemplos, preguntas y, en algunas, un taller que revisa lo que escribes
