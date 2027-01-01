@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
 import '../cerebro/fonetica.dart';
+import '../entrena/marcas.dart';
 import '../etapas/etapas.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
@@ -57,8 +58,8 @@ class _MiPerfilState extends State<MiPerfil> {
         backgroundColor: c.tarjeta,
         title: const Text('¿Borrar tu perfil?'),
         content: const Text(
-          'Se borran tu nombre, tus números, tus etapas, tus lecciones y '
-          'tus rimas guardadas. No se puede deshacer.',
+          'Se borran tu nombre, tus números, tus etapas, tus récords, tus '
+          'lecciones y tus rimas guardadas. No se puede deshacer.',
         ),
         actions: [
           TextButton(
@@ -161,6 +162,10 @@ class _MiPerfilState extends State<MiPerfil> {
           _Dato('Etapas superadas', '$superadas de ${etapas.length}'),
           _Dato('Batallas jugadas', '${_perfil.batallas}'),
           _Dato('Versos tirados', '${_perfil.versos}'),
+          for (final MapEntry(key: marca, value: nombre)
+              in entrenamientos.entries)
+            if (_perfil.marca(marca) > 0)
+              _Dato(nombre, '${_perfil.marca(marca)} puntos'),
           _Dato('Lecciones aprobadas', '$hechas de ${lecciones.length}'),
           const SizedBox(height: 6),
           Barra(valor: hechas, total: lecciones.length),

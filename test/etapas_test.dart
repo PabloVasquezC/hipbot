@@ -13,7 +13,7 @@ import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/tema.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'batalla_test.dart' show VozFalsa;
+import 'apoyo/voz_falsa.dart';
 
 void main() {
   final cerebro = Cerebro(File('assets/lexico.json').readAsStringSync());

@@ -19,6 +19,7 @@ import '../widgets/consigna.dart';
 import '../widgets/escenario.dart';
 import '../widgets/guardar.dart';
 import '../widgets/marcha.dart';
+import '../widgets/opciones.dart';
 import '../widgets/pagina.dart';
 import '../widgets/puntos.dart';
 import '../widgets/rapero.dart';
@@ -787,7 +788,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
               ),
             ),
             // YouTube pide que el video se vea mientras suena.
-            if (!_ajustando)
+            // Solo cabe uno: si se ve otra pantalla, el suyo manda.
+            if (!_ajustando && widget.activa)
               if (_voz.video(_pista) case final video?)
                 SizedBox(height: 202, child: video),
             Expanded(
@@ -943,11 +945,6 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     return nombre.isEmpty ? pedido.replaceFirst('r', 'R') : '$nombre, $pedido';
   }
 
-  Widget _titulo(Colores c, String texto) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(texto, style: TextStyle(fontSize: 15, color: c.apagada)),
-  );
-
   Widget _rivales(Colores c) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 8,
@@ -986,50 +983,6 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     ],
   );
 
-  /// Botones para elegir una de pocas opciones.
-  Widget _opciones<T>(
-    Colores c, {
-    required String titulo,
-    required Map<T, String> opciones,
-    required T elegida,
-    required ValueChanged<T> alElegir,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _titulo(c, titulo),
-        SegmentedButton<T>(
-          segments: [
-            for (final MapEntry(:key, :value) in opciones.entries)
-              ButtonSegment(value: key, label: Text(value)),
-          ],
-          selected: {elegida},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) => setState(() {
-            _aviso = null;
-            alElegir(s.single);
-          }),
-          style: SegmentedButton.styleFrom(
-            foregroundColor: c.tinta,
-            selectedForegroundColor: c.sobreAcento,
-            selectedBackgroundColor: c.acento,
-            side: BorderSide(color: c.borde),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(4),
-            ),
-            minimumSize: const Size(72, 48),
-            textStyle: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
   Widget _inicio(Colores c) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
     child: Column(
@@ -1040,36 +993,40 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           builder: (_, _) => Text(_invitacion(), style: titular(c.tinta, 28)),
         ),
         const SizedBox(height: 16),
-        _titulo(c, 'Contra quién'),
+        const Rotulo('Contra quién'),
         _rivales(c),
         const SizedBox(height: 16),
-        _opciones(
-          c,
+        Opciones(
           titulo: 'Formato',
           opciones: {for (final f in Formato.values) f: f.nombre},
           elegida: _formato,
-          alElegir: (f) {
+          alElegir: (f) => setState(() {
+            _aviso = null;
             _formato = f;
             // La cantidad de objetos depende de las líneas.
             if (_consigna.modo == Modo.objetos) _sortear();
-          },
+          }),
         ),
         if (_formato != Formato.libre)
-          _opciones(
-            c,
+          Opciones(
             titulo: 'Pasadas: cuántas veces tira cada uno',
             opciones: {
               for (final n in {1, 2, 3, 4, _pasadas}) n: '$n',
             },
             elegida: _pasadas,
-            alElegir: (n) => _pasadas = n,
+            alElegir: (n) => setState(() {
+              _aviso = null;
+              _pasadas = n;
+            }),
           ),
-        _opciones(
-          c,
+        Opciones(
           titulo: 'Modo',
           opciones: {for (final m in Modo.values) m: m.nombre},
           elegida: _consigna.modo,
-          alElegir: _sortear,
+          alElegir: (m) => setState(() {
+            _aviso = null;
+            _sortear(m);
+          }),
         ),
         if (_consigna.modo != Modo.ninguno)
           Padding(
@@ -1079,7 +1036,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
               alCambiar: () => setState(_sortear),
             ),
           ),
-        _titulo(c, 'Pista'),
+        const Rotulo('Pista'),
         SelectorDePistas(
           perfil: widget.perfil,
           voz: _voz,

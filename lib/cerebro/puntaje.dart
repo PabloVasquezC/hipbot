@@ -50,6 +50,15 @@ const _anafora = 1;
 /// Una razón por la que el verso ganó puntos.
 typedef Merito = ({int puntos, String motivo});
 
+extension ConRecurso on Merito {
+  /// El recurso que se usó, o null si es la rima del cierre. Su motivo parte con
+  /// el nombre: «Anagrama: …».
+  String? get recurso {
+    final corte = motivo.indexOf(':');
+    return corte < 0 ? null : motivo.substring(0, corte);
+  }
+}
+
 class Puntaje {
   const Puntaje(this.meritos, [this.nota]);
 
@@ -84,9 +93,11 @@ class _Linea {
 }
 
 /// Puntúa cada una de las [lineas] de un turno. [rival] es lo último que dijo el
-/// otro: seguirle la rima también vale.
+/// otro: seguirle la rima también vale. Con [alcance] solo riman entre sí los
+/// versos que están a esa distancia o menos: en una letra larga no se oye más.
 List<Puntaje> puntuar(
   List<String> lineas, {
+  int? alcance,
   List<String> rival = const [],
   Tildar tildar = ponerTilde,
 }) {
@@ -98,7 +109,11 @@ List<Puntaje> puntuar(
       _puntuar(
         linea,
         anteriores: mias.sublist(0, i),
-        otras: [...mias.sublist(0, i), ...mias.sublist(i + 1), ...suyas],
+        otras: [
+          for (final (j, otra) in mias.indexed)
+            if (j != i && (j - i).abs() <= (alcance ?? mias.length)) otra,
+          ...suyas,
+        ],
         juego: rimario.tramos[rival.length + i].any((t) => t.juego)
             ? rimario.juegos
             : const [],

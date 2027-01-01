@@ -39,6 +39,7 @@ LUCES = {
     "etapas": (1, 0.30, 0.06),
     "aprende": (0.10, 0.75, 0.68),
     "perfil": (0.30, 0.55, 1),
+    "entrena": (0.55, 0.80, 0.06),
 }
 
 
@@ -1357,6 +1358,85 @@ def perfil(azar):
             grueso,
             mat,
         )
+
+
+def entrena(azar):
+    """Un cronómetro."""
+    acero = material("acero", *ACERO)
+    negro = material("negro", (0.012, 0.012, 0.013), 0.35)
+    marca = material("marca", (0.75, 0.74, 0.70), 0.5)
+    aguja = material("aguja", (0.50, 0.75, 0.05), 0.4, brillo=1.2)
+    gira = (
+        Matrix.Translation((0, 0, -0.14))
+        @ Matrix.Rotation(-0.42, 4, "Z")
+        @ Matrix.Rotation(-0.10, 4, "X")
+    )
+    # El eje de la caja mira a la cámara.
+    cara = gira @ Matrix.Rotation(math.pi / 2, 4, "X")
+    torno(
+        [
+            (0, -0.12),
+            (0.44, -0.12),
+            (0.52, -0.07),
+            (0.55, 0),
+            (0.55, 0.05),
+            (0.52, 0.10),
+            (0.47, 0.12),
+            (0.455, 0.11),
+            (0.45, 0.05),
+        ],
+        acero,
+        cara,
+        128,
+    )
+    torno([(0.46, 0.05), (0, 0.05)], negro, cara, 96)
+
+    def barra(angulo, desde, hasta, grueso, mat, alto=0.055):
+        a = math.pi / 2 - angulo
+        puntos = [
+            cara @ Vector((r * math.cos(a), r * math.sin(a), alto))
+            for r in (desde, hasta)
+        ]
+        tubo(puntos, grueso, mat)
+
+    for i in range(60):
+        larga = i % 5 == 0
+        barra(
+            i * math.pi / 30,
+            0.34 if larga else 0.385,
+            0.415,
+            0.011 if larga else 0.004,
+            marca,
+        )
+    barra(0.9, -0.09, 0.36, 0.012, aguja, 0.085)
+    torno(
+        [(0, 0.11), (0.035, 0.11), (0.04, 0.10), (0.04, 0.05)], acero, cara, 48
+    )
+    # La corona de arriba y los dos botones.
+    for angulo, ancho, largo in ((0, 0.10, 0.17), (-0.72, 0.055, 0.10), (0.72, 0.055, 0.10)):
+        torno(
+            [
+                (0, 0.52),
+                (ancho * 0.55, 0.52),
+                (ancho * 0.55, 0.60),
+                (ancho, 0.61),
+                (ancho, 0.60 + largo * 0.8),
+                (ancho * 0.85, 0.60 + largo),
+                (0, 0.60 + largo),
+            ],
+            acero if angulo == 0 else negro,
+            gira @ Matrix.Rotation(angulo, 4, "Y"),
+            48,
+        )
+    tubo(
+        [
+            gira @ Vector((0.15 * math.cos(a), 0, 0.83 + 0.13 * math.sin(a)))
+            for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)
+        ],
+        0.02,
+        acero,
+        cerrado=True,
+    )
 
 
 # La foto
