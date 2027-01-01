@@ -32,6 +32,10 @@ a su propio servicio (Google o Apple) y necesitar internet.
   (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
   Desde ahí se abre **Colorea tus rimas** (`lib/pantallas/colorear.dart`): pegas una letra
   y la app pinta lo que rima.
+- **Compartir imagen** (`lib/imagen/`): de la batalla, Minuto libre, Colorea tus rimas y
+  las rimas guardadas sale una imagen con la letra pintada, sin botones. `lamina.dart` la
+  dibuja y `entrega.dart` la comparte o la descarga. Para ofrecerla en otra pantalla, usa
+  el botón `Compartir` (`lib/widgets/compartir.dart`).
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
 - **Comunidad** (`lib/comunidad/`, se abre desde Mi perfil): leer y publicar rimas propias

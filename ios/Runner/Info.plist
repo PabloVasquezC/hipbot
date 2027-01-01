@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hipbot escucha tus versos para responderte rimando.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Hipbot guarda en tus fotos las imágenes de tus rimas.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Hipbot pasa tus versos a texto para encontrarles rima.</string>
 	<key>LSRequiresIPhoneOS</key>
