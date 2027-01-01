@@ -4,7 +4,10 @@ import '../cerebro/estrofa.dart';
 import '../cerebro/fonetica.dart';
 import '../cerebro/pares.dart';
 import '../cerebro/rimario.dart';
+import '../imagen/lamina.dart';
+import '../perfil/perfil.dart';
 import '../tema.dart';
+import '../widgets/compartir.dart';
 import '../widgets/escenario.dart';
 import '../widgets/pagina.dart';
 import '../widgets/verso.dart';
@@ -18,9 +21,10 @@ const letraDeEjemplo =
 
 /// Pinta las rimas de una letra que escribe el usuario.
 class Colorear extends StatefulWidget {
-  const Colorear({super.key, required this.tildar});
+  const Colorear({super.key, required this.tildar, required this.perfil});
 
   final Tildar tildar;
+  final Perfil perfil;
 
   @override
   State<Colorear> createState() => _ColorearState();
@@ -192,6 +196,14 @@ class _ColorearState extends State<Colorear> {
               ],
             ),
           ],
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Compartir(
+          () => Lamina([
+            Estrofa(_versos, r.tramos),
+          ], titulo: widget.perfil.nombre),
         ),
       ),
       const Subtitulo('Lo que encontré'),
