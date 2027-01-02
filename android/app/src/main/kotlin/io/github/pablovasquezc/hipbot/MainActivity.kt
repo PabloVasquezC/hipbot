@@ -10,8 +10,18 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var scratch: Scratch? = null
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        scratch?.cerrar()
+        scratch = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hipbot/scratch")
+            .setMethodCallHandler(Scratch(applicationContext).also { scratch = it })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hipbot/instagram")
             .setMethodCallHandler { llamada, respuesta ->
                 if (llamada.method != "publicar") {

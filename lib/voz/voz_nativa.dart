@@ -14,6 +14,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'pistas.dart';
 import 'rapeo.dart';
 import 'rivales.dart';
+import 'scratch_nativo.dart';
 import 'tempo.dart';
 import 'voz.dart';
 
@@ -28,6 +29,8 @@ class VozNativa implements Voz {
   final _tocadiscos = AudioPlayer();
   final _cantante = AudioPlayer();
   final _estudio = Estudio();
+  final _scratch = ScratchNativo();
+  var _agarrado = false;
   Future<void>? _bocaLista;
   Future<void>? _sonidoListo;
   Pista? _suena;
@@ -107,6 +110,7 @@ class VozNativa implements Voz {
         }
         return true;
       }
+      soltar();
       _desdeAviso
         ..stop()
         ..reset();
@@ -118,6 +122,15 @@ class VozNativa implements Voz {
       );
       await _tocadiscos.setPlaybackRate(pista.velocidad);
       if (_pedida == null) await _tocadiscos.stop();
+      if (_pedida == pista && puedeScratchear) {
+        unawaited(
+          _scratch.cargar(
+            pista.propia
+                ? (await _archivo(pista.id)).path
+                : await _tocadiscos.audioCache.loadPath(pista.archivo),
+          ),
+        );
+      }
       return true;
     } catch (e) {
       debugPrint('La pista no pudo sonar: $e');
@@ -134,15 +147,39 @@ class VozNativa implements Voz {
   @override
   bool saltar(double segundos) => false;
 
-  // El reproductor de los teléfonos no puede tocar hacia atrás.
+  // El scratch. En iPhone falta hacerlo.
+
   @override
-  bool get puedeScratchear => false;
+  bool get puedeScratchear => defaultTargetPlatform == TargetPlatform.android;
+
   @override
-  bool agarrar() => false;
+  bool agarrar() {
+    final pista = _suena, van = avance;
+    if (pista == null || van == null || !_scratch.listo) return false;
+    _agarrado = true;
+    _scratch.agarrar(
+      van: van,
+      velocidad: pista.velocidad,
+      nivel: _nivelPista * pista.nivel,
+    );
+    unawaited(_tocadiscos.setVolume(0));
+    return true;
+  }
+
   @override
-  void girar(double segundos) {}
+  void girar(double segundos) {
+    if (_agarrado) _scratch.girar(segundos);
+  }
+
   @override
-  void soltar() {}
+  void soltar() {
+    if (!_agarrado) return;
+    _agarrado = false;
+    _scratch.soltar();
+    final pista = _suena;
+    if (pista == null) return;
+    unawaited(_tocadiscos.setVolume(_nivelPista * pista.nivel));
+  }
 
   // Sin el reloj del audio no hay cómo poner baquetas justo en el golpe.
   @override
@@ -187,6 +224,7 @@ class VozNativa implements Voz {
 
   @override
   void pararPista() {
+    soltar();
     _pedida = _suena = null;
     unawaited(_tocadiscos.stop());
   }

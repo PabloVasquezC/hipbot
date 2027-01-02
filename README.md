@@ -197,7 +197,8 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
   rival la siguen. YouTube solo permite pasos de un cuarto.
 - Al arrastrar el vinilo se scratchea (`web/scratch.js`, un AudioWorklet). La pista sigue
   corriendo callada, así que al soltar vuelve a tiempo. El audio de YouTube no se puede
-  tocar: ahí se scratchea una voz propia. Solo en la web.
+  tocar: ahí se scratchea una voz propia. En Android lo hace `Scratch.kt`, con la misma
+  cuenta (`Aguja.kt`) y la pista decodificada en memoria. En iPhone falta.
 - La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
   2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
 
