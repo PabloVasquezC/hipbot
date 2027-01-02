@@ -39,7 +39,10 @@ a su propio servicio (Google o Apple) y necesitar internet.
   y la app pinta lo que rima.
 - **Compartir imagen** (`lib/imagen/`): de la batalla, Minuto libre, Colorea tus rimas y
   las rimas guardadas sale una imagen con la letra pintada, sin botones. `lamina.dart` la
-  dibuja y `entrega.dart` la comparte o la descarga. Para ofrecerla en otra pantalla, usa
+  dibuja y `entrega.dart` la comparte o la descarga. Antes se
+  eligen las líneas que van. Desde la web no se puede publicar directo en Instagram: en el
+  teléfono se llega por el menú de compartir y en el computador se descarga y se abre
+  Instagram; en Android la app instalada sí lo abre con la imagen puesta. Para ofrecerla en otra pantalla, usa
   el botón `Compartir` (`lib/widgets/compartir.dart`).
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
