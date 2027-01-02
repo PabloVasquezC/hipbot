@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../aprende/lecciones.dart';
 import '../cerebro/cerebro.dart';
 import '../comunidad/comunidad.dart';
+import '../duelo/enlace.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/voz.dart';
@@ -13,6 +14,7 @@ import 'batalla.dart';
 import 'calza.dart';
 import 'colorear.dart';
 import 'comunidad.dart';
+import 'duelo.dart';
 import 'entrena.dart';
 import 'etapas.dart';
 import 'leccion.dart';
@@ -28,12 +30,16 @@ class Inicio extends StatefulWidget {
     required this.perfil,
     required this.voz,
     this.comunidad,
+    this.abrirSala,
   });
 
   final Cerebro cerebro;
   final Perfil perfil;
   final Voz voz;
   final Comunidad? comunidad;
+
+  /// Conecta a dos personas para un duelo, o null si no hay cómo.
+  final AbrirEnlace? abrirSala;
 
   @override
   State<Inicio> createState() => _InicioState();
@@ -45,6 +51,29 @@ class _InicioState extends State<Inicio> {
   void _ir(int modulo) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _modulo = modulo);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Quien llega por una invitación entra directo a su sala.
+    final sala = Uri.base.queryParameters['sala'];
+    if (sala == null || widget.abrirSala == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _batallar(sala));
+  }
+
+  /// Abre el duelo entre dos personas.
+  void _batallar([String codigo = '']) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PantallaDuelo(
+          cerebro: widget.cerebro,
+          perfil: widget.perfil,
+          abrir: widget.abrirSala!,
+          codigo: codigo,
+        ),
+      ),
+    );
   }
 
   void _abrirLeccion(Leccion leccion, {String? volver}) {
@@ -144,6 +173,7 @@ class _InicioState extends State<Inicio> {
             perfil: widget.perfil,
             voz: widget.voz,
             activa: _modulo == 0,
+            alBatallarConAlguien: widget.abrirSala == null ? null : _batallar,
           ),
           ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
           Entrena(

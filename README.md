@@ -20,6 +20,8 @@ a su propio servicio (Google o Apple) y necesitar internet.
   formato libre, cada juez vota por una sola cosa: cuánto riman los cierres, qué recursos
   se usaron o cuán parejos miden los versos (`lib/cerebro/jurado.dart`). Con los mismos
   votos hay réplica, y se juzga solo lo nuevo.
+- **1 contra 1** (`lib/duelo/`, se abre desde Batalla): dos personas, cada una en su
+  teléfono, solas o con su bot. Ver «Duelo en tiempo real».
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
@@ -195,6 +197,27 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
   `herramientas/crear_tornamesa.py`. El vinilo de un video lleva su miniatura.
 - La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
   2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
+
+## Duelo en tiempo real
+
+- La voz demora en viajar, así que los dos no pueden oír lo mismo en el mismo instante. En
+  vez de correr contra ese retraso, `lib/duelo/compases.dart` lo vuelve compases enteros: la
+  pista del segundo empieza medio compás después, o uno si la pista es muy rápida. Él oye
+  al primero a tiempo con su propia pista y entra apenas termina. Después de tirar, cada uno
+  tiene un compás de paso, y ahí llega la respuesta. La voz tiene al menos 0,9 s para llegar.
+- Cada trozo de voz dice en qué muestra del turno empieza, y el otro teléfono lo pone
+  justo ahí en su pista. El retraso de la conexión no corre la voz: si un trozo llega
+  tarde, se pierde solo ese trozo.
+- `lib/duelo/sonido.dart` corta la voz en cuartos de segundo y la comprime a 12 KB por
+  segundo (IMA ADPCM). Va por el canal de la sala, sin llamada directa entre teléfonos.
+- Lo que demoran los audífonos y el micrófono sí se oye. El navegador da una
+  estimación, y la prueba de palmas de la sala lo mide.
+- Los bots se contestan entre ellos: sus versos se escriben antes de empezar y cada teléfono
+  prepara sus voces. Un teléfono no puede mandar la voz y pasarla a texto a la vez, así que
+  no contestan lo que dicen las personas, y el duelo no muestra la letra ni da puntos.
+- Por ahora solo en la web: `lib/duelo/cabina.dart` es lo que falta hacer para las apps.
+- Para probar sin servidor, en dos pestañas del mismo navegador y con demora simulada:
+  `flutter run -d chrome --dart-define=DUELO_LOCAL=true --dart-define=DUELO_DEMORA=150`.
 
 ## Datos
 

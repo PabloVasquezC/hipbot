@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'cerebro/cerebro.dart';
 import 'comunidad/comunidad.dart';
+import 'duelo/enlace.dart';
+import 'duelo/enlace_servidor.dart';
 import 'pantallas/inicio.dart';
 import 'perfil/perfil.dart';
 import 'servidor/servidor.dart';
@@ -23,6 +25,11 @@ Future<void> main() async {
       perfil: perfil,
       voz: Voz(),
       comunidad: servidor == null ? null : ComunidadEnLinea(servidor),
+      abrirSala:
+          enlaceLocal ??
+          (servidor == null
+              ? null
+              : (codigo) => EnlaceEnLinea.abrir(servidor, codigo)),
     ),
   );
 }
@@ -34,6 +41,7 @@ class HipbotApp extends StatelessWidget {
     required this.perfil,
     required this.voz,
     this.comunidad,
+    this.abrirSala,
   });
 
   final Cerebro cerebro;
@@ -42,6 +50,9 @@ class HipbotApp extends StatelessWidget {
 
   /// Es null si no hay servidor: la app no la muestra.
   final Comunidad? comunidad;
+
+  /// Conecta a dos personas para un duelo. También es null sin servidor.
+  final AbrirEnlace? abrirSala;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -53,6 +64,7 @@ class HipbotApp extends StatelessWidget {
       perfil: perfil,
       voz: voz,
       comunidad: comunidad,
+      abrirSala: abrirSala,
     ),
   );
 }
