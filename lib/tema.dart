@@ -29,6 +29,7 @@ class Colores extends ThemeExtension<Colores> {
   static const entrena = Color(0xFFB9D531);
   static const aprende = Color(0xFF1A7F73);
   static const perfil = Color(0xFF3F68C9);
+  static const cabina = Color(0xFFC42D6B);
 
   /// La letra de las sílabas que riman, según su sonido. Son los mismos en toda
   /// la app y van siempre sobre fondo oscuro.

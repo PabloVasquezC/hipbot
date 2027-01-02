@@ -10,17 +10,23 @@ import '../tema.dart';
 import '../voz/voz.dart';
 import 'aprende.dart';
 import 'batalla.dart';
+import 'cabina.dart';
 import 'calza.dart';
 import 'colorear.dart';
 import 'comunidad.dart';
 import 'entrena.dart';
 import 'etapas.dart';
 import 'leccion.dart';
+import 'menu.dart';
 import 'mi_perfil.dart';
 import 'minuto.dart';
 import 'partida.dart';
 
-/// Los módulos de la app y la barra para moverse entre ellos.
+/// Los módulos de la app. Los primeros están en la barra; a la batalla y a la
+/// cabina del DJ, que ocupan toda la pantalla, se entra por el menú.
+enum Modulo { menu, etapas, entrena, aprende, perfil, batalla, cabina }
+
+/// Parte en el menú y muestra el módulo que se elija.
 class Inicio extends StatefulWidget {
   const Inicio({
     super.key,
@@ -40,9 +46,12 @@ class Inicio extends StatefulWidget {
 }
 
 class _InicioState extends State<Inicio> {
-  var _modulo = 0;
+  var _modulo = Modulo.menu;
 
-  void _ir(int modulo) {
+  /// En qué iba la batalla que quedó a medias.
+  String? _pendiente;
+
+  void _ir(Modulo modulo) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _modulo = modulo);
   }
@@ -124,97 +133,126 @@ class _InicioState extends State<Inicio> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.perfil,
     builder: (_, _) => ConAcento(switch (_modulo) {
-      0 => Color(widget.perfil.rival.escenario),
-      1 => Colores.etapas,
-      2 => Colores.entrena,
-      3 => Colores.aprende,
-      _ => Colores.perfil,
+      Modulo.menu || Modulo.batalla => Color(widget.perfil.rival.escenario),
+      Modulo.etapas => Colores.etapas,
+      Modulo.entrena => Colores.entrena,
+      Modulo.aprende => Colores.aprende,
+      Modulo.perfil => Colores.perfil,
+      Modulo.cabina => Colores.cabina,
     }, child: Builder(builder: _modulos)),
   );
 
   Widget _modulos(BuildContext context) {
     final c = Colores.de(context);
-    return Scaffold(
-      // Los módulos siguen vivos al cambiar: la batalla no se pierde.
-      body: IndexedStack(
-        index: _modulo,
-        children: [
-          Batalla(
-            cerebro: widget.cerebro,
-            perfil: widget.perfil,
-            voz: widget.voz,
-            activa: _modulo == 0,
-          ),
-          ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
-          Entrena(
-            perfil: widget.perfil,
-            onCalza: () => _entrenar(
-              Calza(
-                cerebro: widget.cerebro,
-                perfil: widget.perfil,
-                voz: widget.voz,
+    final enBarra = _modulo.index < Modulo.batalla.index;
+    return PopScope(
+      // Volver lleva al menú, y desde ahí sale de la app. La batalla y la cabina
+      // tienen su propio camino de vuelta.
+      canPop: _modulo == Modulo.menu || !enBarra,
+      onPopInvokedWithResult: (salio, _) {
+        if (!salio && enBarra) _ir(Modulo.menu);
+      },
+      child: Scaffold(
+        // Los módulos siguen vivos al cambiar: la batalla no se pierde.
+        body: IndexedStack(
+          index: _modulo.index,
+          // En el orden de [Modulo].
+          children: [
+            Menu(
+              perfil: widget.perfil,
+              scratch: widget.voz.puedeScratchear,
+              pendiente: _pendiente,
+              alElegir: _ir,
+            ),
+            ListaEtapas(perfil: widget.perfil, onAbrir: _abrirEtapa),
+            Entrena(
+              perfil: widget.perfil,
+              onCalza: () => _entrenar(
+                Calza(
+                  cerebro: widget.cerebro,
+                  perfil: widget.perfil,
+                  voz: widget.voz,
+                ),
+              ),
+              onMinuto: () => _entrenar(
+                Minuto(
+                  cerebro: widget.cerebro,
+                  perfil: widget.perfil,
+                  voz: widget.voz,
+                ),
               ),
             ),
-            onMinuto: () => _entrenar(
-              Minuto(
-                cerebro: widget.cerebro,
-                perfil: widget.perfil,
-                voz: widget.voz,
-              ),
+            Aprende(
+              perfil: widget.perfil,
+              onAbrir: _abrirLeccion,
+              onColorear: _abrirColorear,
             ),
-          ),
-          Aprende(
-            perfil: widget.perfil,
-            onAbrir: _abrirLeccion,
-            onColorear: _abrirColorear,
-          ),
-          MiPerfil(
-            perfil: widget.perfil,
-            tildar: widget.cerebro.tildar,
-            onAprender: () => _ir(3),
-            onBatalla: () => _ir(0),
-            comunidad: widget.comunidad,
-            onComunidad: _abrirComunidad,
-          ),
-        ],
-      ),
-      bottomNavigationBar: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: c.borde)),
-        ),
-        child: NavigationBar(
-          height: 68,
-          selectedIndex: _modulo,
-          onDestinationSelected: _ir,
-          backgroundColor: c.fondo,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: Colors.transparent,
-          labelTextStyle: WidgetStateProperty.resolveWith(
-            (estados) => TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: estados.contains(WidgetState.selected)
-                  ? c.tinta
-                  : c.apagada,
+            MiPerfil(
+              perfil: widget.perfil,
+              tildar: widget.cerebro.tildar,
+              onAprender: () => _ir(Modulo.aprende),
+              onBatalla: () => _ir(Modulo.batalla),
+              comunidad: widget.comunidad,
+              onComunidad: _abrirComunidad,
             ),
-          ),
-          destinations: [
-            for (final (icono, nombre) in const [
-              (Icons.mic_none, 'Batalla'),
-              (Icons.emoji_events_outlined, 'Etapas'),
-              (Icons.timer_outlined, 'Entrena'),
-              (Icons.menu_book_outlined, 'Aprende'),
-              (Icons.person_outline, 'Mi perfil'),
-            ])
-              NavigationDestination(
-                icon: Icon(icono, color: c.apagada),
-                selectedIcon: Icon(icono, color: c.tinta),
-                label: nombre,
-              ),
+            Batalla(
+              cerebro: widget.cerebro,
+              perfil: widget.perfil,
+              voz: widget.voz,
+              activa: _modulo == Modulo.batalla,
+              alSalir: (pendiente) {
+                _pendiente = pendiente;
+                _ir(Modulo.menu);
+              },
+            ),
+            Cabina(
+              perfil: widget.perfil,
+              voz: widget.voz,
+              activa: _modulo == Modulo.cabina,
+              alSalir: () => _ir(Modulo.menu),
+            ),
           ],
         ),
+        bottomNavigationBar: !enBarra
+            ? null
+            : DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.borde)),
+                ),
+                child: NavigationBar(
+                  height: 68,
+                  selectedIndex: _modulo.index,
+                  onDestinationSelected: (i) => _ir(Modulo.values[i]),
+                  backgroundColor: c.fondo,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: Colors.transparent,
+                  labelTextStyle: WidgetStateProperty.resolveWith(
+                    (estados) => TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: estados.contains(WidgetState.selected)
+                          ? c.tinta
+                          : c.apagada,
+                    ),
+                  ),
+                  destinations: [
+                    for (final (icono, nombre) in const [
+                      (Icons.home_outlined, 'Inicio'),
+                      (Icons.emoji_events_outlined, 'Etapas'),
+                      (Icons.timer_outlined, 'Entrena'),
+                      (Icons.menu_book_outlined, 'Aprende'),
+                      (Icons.person_outline, 'Mi perfil'),
+                    ])
+                      NavigationDestination(
+                        icon: Icon(icono, color: c.apagada),
+                        selectedIcon: Icon(icono, color: c.tinta),
+                        label: nombre,
+                      ),
+                  ],
+                ),
+              ),
       ),
     );
   }

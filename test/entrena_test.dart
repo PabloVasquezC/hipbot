@@ -276,7 +276,7 @@ void main() {
           const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
       await t.pumpWidget(HipbotApp(cerebro: cerebro, perfil: perfil, voz: voz));
-      await t.tap(find.text('Entrena'));
+      await t.tap(find.text('Entrena').last);
       await t.pumpAndSettle();
       await t.ensureVisible(find.text(modo));
       await t.pumpAndSettle();

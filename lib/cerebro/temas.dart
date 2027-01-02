@@ -7,13 +7,14 @@ import 'dart:math';
 import 'fonetica.dart';
 
 enum Modo {
-  ninguno('Sin tema'),
-  concepto('Concepto'),
-  objetos('Objetos');
+  ninguno('Sin concepto', 'Rapeas de lo que quieras'),
+  concepto('Con concepto', 'Los dos sobre un mismo tema'),
+  objetos('Con objetos', 'Los metes en tus versos');
 
-  const Modo(this.nombre);
+  const Modo(this.nombre, this.resumen);
 
   final String nombre;
+  final String resumen;
 }
 
 /// Algo de lo que se puede rapear.

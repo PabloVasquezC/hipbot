@@ -8,7 +8,11 @@ a su propio servicio (Google o Apple) y necesitar internet.
 
 ## Módulos
 
-- **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. El marcador junto a
+- **Inicio** (`lib/pantallas/menu.dart`): el menú que se ve al abrir la app. Lleva a la
+  batalla, a la cabina del DJ y a los demás módulos, que también están en la barra.
+- **Batalla** (`lib/pantallas/batalla.dart`): el duelo de rimas. Primero se arma (rival,
+  formato, concepto, escenario y pista) y después se rapea. Si se sale a medias, queda
+  esperando en el menú. El marcador junto a
   cada verso lo guarda en el perfil; si el turno tiene varias líneas, se elige cuáles.
   Con el micrófono la batalla es hablada: ver «Voz y pistas».
   El bot contesta con las mismas líneas que tira el usuario. En los formatos 4x4 y 8x8
@@ -20,6 +24,9 @@ a su propio servicio (Google o Apple) y necesitar internet.
   formato libre, cada juez vota por una sola cosa: cuánto riman los cierres, qué recursos
   se usaron o cuán parejos miden los versos (`lib/cerebro/jurado.dart`). Con los mismos
   votos hay réplica, y se juzga solo lo nuevo.
+- **Cabina** (`lib/pantallas/cabina.dart`): ser el DJ. Es el único lugar con la tornamesa,
+  su velocidad y el scratch; donde se rapea, la pista solo se elige y se oye. Al salir, la
+  pista vuelve a su velocidad normal.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.

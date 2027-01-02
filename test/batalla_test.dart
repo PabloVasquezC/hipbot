@@ -33,7 +33,14 @@ void main() {
     voz = VozFalsa();
   });
 
-  Future<void> abrir(WidgetTester tester, {bool animada = false}) {
+  /// Abre la app, que parte en el menú, y entra por [entrada]. Con [armar] se
+  /// queda eligiendo cómo es la batalla; si no, empieza a escribir.
+  Future<void> abrir(
+    WidgetTester tester, {
+    bool animada = false,
+    bool armar = false,
+    String entrada = 'Batalla',
+  }) async {
     voz.ahora = tester.binding.clock.now;
     // El tamaño de un teléfono.
     tester.view
@@ -45,13 +52,26 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         FakeAccessibilityFeatures(disableAnimations: !animada);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    return tester.pumpWidget(
+    await tester.pumpWidget(
       HipbotApp(
         cerebro: Cerebro(lexico, azar: Random(7)),
         perfil: perfil,
         voz: voz,
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(entrada).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(entrada).first);
+    await tester.pumpAndSettle();
+    if (entrada != 'Batalla' || armar) return;
+    await tester.tap(find.text('Escribiendo'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> volver(WidgetTester t) async {
+    await t.tap(find.byTooltip('Volver al menú'));
+    await t.pumpAndSettle();
   }
 
   Future<void> esperarRespuesta(WidgetTester tester) async {
@@ -75,9 +95,11 @@ void main() {
   }
 
   Future<void> tocar(WidgetTester t, String texto) async {
-    await t.ensureVisible(find.text(texto));
+    // El menú repite nombres de la barra, que va después.
+    final donde = find.text(texto).first;
+    await t.ensureVisible(donde);
     await t.pumpAndSettle();
-    await t.tap(find.text(texto));
+    await t.tap(donde);
   }
 
   Future<void> tirarEjemplo(WidgetTester t) =>
@@ -89,6 +111,10 @@ void main() {
   ];
 
   Future<void> escribir(WidgetTester t, String texto) async {
+    if (find.text('Escribiendo').evaluate().isNotEmpty) {
+      await t.tap(find.text('Escribiendo'));
+      await t.pumpAndSettle();
+    }
     await t.enterText(find.byType(TextField), texto);
     await t.tap(find.text('Rimar'));
     await esperarRespuesta(t);
@@ -148,6 +174,43 @@ void main() {
     expect(find.text('Buscando la rima…'), findsNothing);
   });
 
+  testWidgets('parte en el menú, que lleva a cada módulo', (t) async {
+    await abrir(t, armar: true);
+    expect(find.text('Arma tu batalla'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    // El botón de volver del teléfono hace lo mismo que la flecha.
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Arma tu batalla'), findsNothing);
+    for (final (modulo, titulo) in [
+      ('Ser el DJ', 'Tú eres el DJ'),
+      ('Etapas', 'Debutante'),
+      ('Entrena', 'Calza la rima'),
+      ('Mi perfil', 'Mi progreso'),
+    ]) {
+      await tocar(t, modulo);
+      await t.pumpAndSettle();
+      expect(find.text(titulo), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Ser el DJ'), findsOneWidget);
+    }
+  });
+
+  testWidgets('una batalla a medias se retoma desde el menú', (t) async {
+    await abrir(t, armar: true);
+    await tocar(t, '4x4');
+    await t.pumpAndSettle();
+    await escribir(t, cuarteta);
+    final dichos = versos(t);
+    await volver(t);
+    expect(find.text('Contra Hipbot. 4x4, pasada 2 de 2'), findsOneWidget);
+    await tocar(t, 'Seguir la batalla');
+    await t.pumpAndSettle();
+    expect(versos(t), dichos);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
   testWidgets('empezar de nuevo se puede deshacer', (t) async {
     await abrir(t);
     await tirarEjemplo(t);
@@ -178,7 +241,8 @@ void main() {
     await esperarRespuesta(t);
     expect(perfil.versos, 1);
 
-    await t.tap(find.text('Mi perfil'));
+    await volver(t);
+    await t.tap(find.text('Mi perfil').last);
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Mías (1)'));
     await t.tap(find.text('Mías (1)'));
@@ -204,9 +268,7 @@ void main() {
   });
 
   testWidgets('el nombre de MC se elige y saluda en la batalla', (t) async {
-    await abrir(t);
-    await t.tap(find.text('Mi perfil'));
-    await t.pumpAndSettle();
+    await abrir(t, entrada: 'Mi perfil');
     await t.tap(find.text('Elegir nombre de MC'));
     await t.pumpAndSettle();
     await t.enterText(
@@ -219,15 +281,18 @@ void main() {
     await t.tap(find.text('Guardar'));
     await t.pumpAndSettle();
     expect(perfil.nombre, 'MC Prueba');
+    await t.tap(find.text('Inicio'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Batalla'));
     await t.tap(find.text('Batalla'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Escribiendo'));
     await t.pumpAndSettle();
     expect(find.textContaining('MC Prueba, rapea'), findsOneWidget);
   });
 
   testWidgets('aprobar una lección la marca en el perfil', (t) async {
-    await abrir(t);
-    await t.tap(find.text('Aprende'));
-    await t.pumpAndSettle();
+    await abrir(t, entrada: 'Aprende');
     await t.ensureVisible(find.text('Calambur'));
     await t.tap(find.text('Calambur'));
     await t.pumpAndSettle();
@@ -327,12 +392,12 @@ void main() {
     });
 
     testWidgets('dos pasadas de 4x4 y se acaba', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, '4x4');
       await t.pumpAndSettle();
-      expect(find.text('Rapea 4 líneas y te devuelvo 4'), findsOneWidget);
 
       await escribir(t, 'soy el rey de la calle\nvengo a ganarte');
+      expect(find.text('Rapea 4 líneas y te devuelvo 4'), findsOneWidget);
       expect(find.text('El 4x4 es de 4 líneas: te faltan 2.'), findsOneWidget);
       expect(find.text('2 de 4 líneas'), findsOneWidget);
       expect(versos(t), isEmpty);
@@ -375,7 +440,7 @@ void main() {
       await t.tap(find.text('Nueva batalla'));
       await t.pumpAndSettle();
       expect(find.byType(VistaDelFallo), findsNothing);
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('Arma tu batalla'), findsOneWidget);
       await t.tap(find.text('Deshacer'));
       await t.pumpAndSettle();
       expect(find.byType(VistaDelFallo), findsOneWidget);
@@ -392,7 +457,7 @@ void main() {
     testWidgets('el lugar se elige, lo dice la host y queda guardado', (
       t,
     ) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       expect(find.textContaining('en el club'), findsOneWidget);
       await tocar(t, 'La azotea');
       await t.pumpAndSettle();
@@ -407,7 +472,7 @@ void main() {
     });
 
     testWidgets('un 8x8 hablado termina solo', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, '8x8');
       await t.pumpAndSettle();
       await tocar(t, '1');
@@ -429,7 +494,7 @@ void main() {
     });
 
     testWidgets('cuenta 3, 2, 1 y muestra el tiempo que queda', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, '4x4');
       await t.pumpAndSettle();
       await tocar(t, 'Batallar con la voz');
@@ -476,7 +541,7 @@ void main() {
     });
 
     testWidgets('prepara la respuesta mientras el usuario rapea', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, '4x4');
       await t.pumpAndSettle();
       await tocar(t, 'Batallar con la voz');
@@ -519,7 +584,7 @@ void main() {
     });
 
     testWidgets('si el usuario entra tarde, espera su última rima', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, '4x4');
       await t.pumpAndSettle();
       await tocar(t, 'Batallar con la voz');
@@ -558,7 +623,7 @@ void main() {
     });
 
     testWidgets('terminar durante la cuenta apaga el micrófono', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, 'Batallar con la voz');
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
@@ -570,7 +635,7 @@ void main() {
     });
 
     testWidgets('una crisis no gasta la pasada', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, '4x4');
       await t.pumpAndSettle();
       await escribir(t, 'hola\nme quiero morir\nno sé\nadiós');
@@ -582,7 +647,7 @@ void main() {
 
   group('batalla hablada', () {
     Future<void> empezar(WidgetTester t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, 'Batallar con la voz');
       await t.pumpAndSettle();
     }
@@ -651,8 +716,10 @@ void main() {
       addTearDown(() => PantallaEncendida.encender = original);
       await empezar(t);
       expect(pantalla, [true]);
-      await t.tap(find.text('Aprende'));
+      // Sin versos, un paso atrás vuelve a las opciones.
+      await t.tap(find.byTooltip('Volver a las opciones'));
       await t.pumpAndSettle();
+      expect(find.text('Arma tu batalla'), findsOneWidget);
       expect(pantalla, [true, false]);
       expect(voz.pista, isNull);
       expect(voz.verso, isNull);
@@ -683,7 +750,7 @@ void main() {
       expect(voz.pista, Pista.boombap);
       await t.tap(find.byTooltip('Apagar la pista'));
       await t.pump();
-      await tocar(t, 'Batallar con la voz');
+      await t.tap(find.byTooltip('Batallar con la voz'));
       await t.pumpAndSettle();
       expect(voz.pista, isNull);
     });
@@ -699,7 +766,7 @@ void main() {
     });
 
     testWidgets('cada rival sale a escena con su propio avatar', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       for (final r in Rival.values) {
         await t.ensureVisible(find.byType(Retrato).at(r.index));
         await t.pumpAndSettle();
@@ -716,7 +783,7 @@ void main() {
     testWidgets('un link de YouTube pide marcar el pulso y queda guardado', (
       t,
     ) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       Future<void> tocar(Finder f) async {
         await t.ensureVisible(f);
         await t.pumpAndSettle();
@@ -762,14 +829,14 @@ void main() {
       expect(voz.pista, pista);
       expect(voz.marcarGolpes, isFalse);
       expect(find.byKey(const ValueKey('M7lc1UVf-VE')), findsOneWidget);
-      await t.tap(find.byTooltip('Apagar la pista'));
+      await tocar(find.text('Parar'));
       await t.pump();
     });
 
     testWidgets('sin tempo en el título, el pulso se marca en tres partes', (
       t,
     ) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await t.ensureVisible(find.text('Usar un link de YouTube'));
       await t.pumpAndSettle();
       await t.tap(find.text('Usar un link de YouTube'));
@@ -830,11 +897,11 @@ void main() {
       perfil
         ..guardarPista(video)
         ..pista = Pista.boombap;
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, 'Base pesada');
       await t.pumpAndSettle();
       expect(voz.pista, video);
-      expect(t.widget<Tornamesa>(find.byType(Tornamesa)).suena, isTrue);
+      expect(find.byType(Tornamesa), findsNothing);
       await tocar(t, 'Parar');
       await t.pumpAndSettle();
       expect(voz.pista, isNull);
@@ -867,7 +934,7 @@ void main() {
     testWidgets('la perilla cambia la velocidad y el vinilo se scratchea', (
       t,
     ) async {
-      await abrir(t);
+      await abrir(t, entrada: 'Ser el DJ');
       final perilla = find.bySemanticsLabel('Velocidad de la pista');
       await t.ensureVisible(find.byType(Tornamesa));
       await t.pumpAndSettle();
@@ -900,9 +967,11 @@ void main() {
       // La pista no paró.
       expect(voz.pista, isNotNull);
 
-      await tocar(t, 'Volver a la velocidad normal');
-      await t.pumpAndSettle();
-      expect(voz.pista, Pista.boombap);
+      // Al salir se apaga, y para rapear vuelve a su velocidad.
+      await t.ensureVisible(find.byTooltip('Volver al menú'));
+      await volver(t);
+      expect(voz.pista, isNull);
+      expect(perfil.pista, Pista.boombap);
     });
 
     testWidgets('si la pista no suena, lo dice y no sigue', (t) async {
@@ -923,7 +992,7 @@ void main() {
     });
 
     testWidgets('se elige rival y pista, y quedan guardados', (t) async {
-      await abrir(t);
+      await abrir(t, armar: true);
       await tocar(t, 'Don Bruno');
       await t.pumpAndSettle();
       expect(voz.rival, Rival.bruno);
@@ -949,7 +1018,7 @@ void main() {
 
     testWidgets('sin reconocimiento de voz queda el texto', (t) async {
       voz.puedeEscuchar = false;
-      await abrir(t);
+      await abrir(t, armar: true);
       expect(find.text('Batallar con la voz'), findsNothing);
       expect(find.textContaining('no entiende la voz'), findsOneWidget);
     });
@@ -1002,10 +1071,9 @@ void main() {
   testWidgets('con un concepto se ve el tema y dura toda la batalla', (
     t,
   ) async {
-    await abrir(t);
-    await tocar(t, 'Concepto');
+    await abrir(t, armar: true);
+    await tocar(t, 'Con concepto');
     await t.pumpAndSettle();
-    expect(find.text('Soy el rey de la calle'), findsNothing);
     final tarjeta = t.widget<TarjetaDeConsigna>(find.byType(TarjetaDeConsigna));
     final tema = tarjeta.consigna.motivos.single.nombre;
     await escribir(t, 'traigo una canción');
@@ -1017,10 +1085,10 @@ void main() {
   testWidgets('los objetos se marcan al nombrarlos y cambian de turno', (
     t,
   ) async {
-    await abrir(t);
+    await abrir(t, armar: true);
     await tocar(t, '4x4');
     await t.pumpAndSettle();
-    await tocar(t, 'Objetos');
+    await tocar(t, 'Con objetos');
     await t.pumpAndSettle();
     List<String> pedidos() => [
       for (final m
