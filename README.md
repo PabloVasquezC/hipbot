@@ -41,6 +41,8 @@ a su propio servicio (Google o Apple) y necesitar internet.
   línea lo que demora el micrófono en entregar la palabra, y esa demora se descuenta.
   En **Minuto libre** (`minuto.dart`) se rapea de corrido y al final se separan los
   versos, se pintan, se puntúan con las mismas reglas de la batalla y se dice qué practicar.
+  Antes del puntaje va la mejor línea y qué tuvo de bueno (`lib/cerebro/acierto.dart`): solo
+  lo que las reglas comprobaron; si nada sumó, no hay elogio.
   `sesion.dart` lleva la pista, el micrófono y el reloj de los dos: otro entrenamiento
   parte de ahí y de `lib/pantallas/entrenamiento.dart`. El perfil guarda los récords.
 - **Aprende** (`lib/aprende/`): lecciones de recursos literarios y estructuras

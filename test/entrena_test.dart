@@ -203,6 +203,16 @@ void main() {
       expect(partirMinuto('  ', const []), isEmpty);
     });
 
+    test('escrito, cada renglón es un verso', () {
+      const letra = [
+        'hoy vengo a contar mi camino',
+        'voy paso a paso por mi piso',
+        'pese al peso de lo que pasa',
+        'yo sigo escribiendo el destino',
+      ];
+      expect(partirMinuto(letra.join('\n'), const []), letra);
+    });
+
     test('un minuto rapeado de corrido se separa por compases', () {
       const versos = [
         'vengo de la calle con el corazón',
@@ -326,7 +336,17 @@ void main() {
       expect(voz.pista, isNull);
       expect(
         [for (final v in t.widgetList<Verso>(find.byType(Verso))) v.texto],
-        ['soy el rey de la calle', 'cuido cada detalle'],
+        [
+          // Primero la mejor línea con la que rima, y después la letra.
+          for (var i = 0; i < 2; i++) ...[
+            'soy el rey de la calle',
+            'cuido cada detalle',
+          ],
+        ],
+      );
+      expect(
+        t.getTopLeft(find.text('Tu mejor línea')).dy,
+        lessThan(t.getTopLeft(find.textContaining(' puntos').first).dy),
       );
       expect(find.text('2 de 2'), findsOneWidget);
       final puntos = perfil.marca(marcaDeMinuto(30));
@@ -340,6 +360,8 @@ void main() {
       await tocar(t, 'Volver a contar');
       await t.pumpAndSettle();
       expect(find.text('0 puntos'), findsOneWidget);
+      // Si nada sumó, no se inventa un elogio.
+      expect(find.text('Tu mejor línea'), findsNothing);
       expect(perfil.marca(marcaDeMinuto(30)), puntos);
     });
 
@@ -361,8 +383,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(sello);
       await t.pumpAndSettle();
-      expect(find.textContaining('suenan casi igual'), findsOneWidget);
-      expect(find.textContaining('«piso»'), findsOneWidget);
+      expect(find.textContaining('Palabras que suenan'), findsOneWidget);
+      // En la frase de la mejor línea y en la explicación.
+      expect(find.textContaining('«piso»'), findsNWidgets(2));
       await t.tap(find.text('Ver la lección'));
       await t.pumpAndSettle();
       expect(find.byTooltip('Volver a tu letra'), findsOneWidget);

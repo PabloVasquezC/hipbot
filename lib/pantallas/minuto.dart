@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../cerebro/acierto.dart';
 import '../cerebro/puntaje.dart';
 import '../entrena/marcas.dart';
 import '../entrena/minuto.dart';
@@ -242,6 +243,8 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
     final porVerso = (a.total / n).toStringAsFixed(1).replaceFirst('.', ',');
     return [
       const SizedBox(height: 8),
+      if (Acierto.de(a.lineas, a.puntajes) case final acierto?)
+        ..._mejorLinea(c, a, acierto),
       Semantics(
         liveRegion: true,
         child: Text(
@@ -290,6 +293,28 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
       ...botonesDelFinal(c, 'Rapear otra vez'),
     ];
   }
+
+  /// Lo que mejor salió, antes que cualquier número.
+  List<Widget> _mejorLinea(Colores c, Analisis a, Acierto acierto) => [
+    Semantics(
+      header: true,
+      child: Text('Tu mejor línea', style: titular(c.acento, 24)),
+    ),
+    const SizedBox(height: 8),
+    for (final i in acierto.lineas)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Verso(
+          a.lineas[i],
+          estilo: titular(c.tinta, 32),
+          tramos: a.rimario.tramos[i],
+          marcas: marcasDe(a.puntajes, i),
+        ),
+      ),
+    const SizedBox(height: 6),
+    Text(acierto.frase, style: cuerpo(c).copyWith(fontSize: 18)),
+    const SizedBox(height: 28),
+  ];
 
   Widget _dato(Colores c, String nombre, String valor) => MergeSemantics(
     child: Padding(
