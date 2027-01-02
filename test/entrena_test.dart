@@ -316,8 +316,8 @@ void main() {
       await abrir(t, 'Minuto libre');
       await tocar(t, '30 s');
       await tocar(t, 'Empezar');
-      expect(voz.pista, Pista.boombap);
-      final compas = Pista.boombap.compas;
+      expect(voz.pista, Pista.inicial);
+      final compas = Pista.inicial.compas;
       await correr(t, compas + 0.5);
       expect(voz.turnos, 1);
       voz.alOir!('soy el rey de la calle');
@@ -425,7 +425,7 @@ void main() {
       await tocar(t, 'Empezar');
       await t.pump();
       final usadas = <String>{};
-      final compas = Pista.boombap.compas;
+      final compas = Pista.inicial.compas;
       // Las fichas de Fácil tocan la línea cada dos compases, desde el 2,75.
       await correr(t, compas * 3.75);
       for (var i = 0; i < 12; i++) {

@@ -82,7 +82,7 @@ class Perfil extends ChangeNotifier {
   final _marcas = <String, int>{};
   final _rimas = <RimaGuardada>[];
   Rival _rival = Rival.hipbot;
-  Pista _pista = Pista.boombap;
+  Pista _pista = Pista.inicial;
   final _pistas = <Pista>[];
   Lugar _lugar = Lugar.club;
 
@@ -174,12 +174,12 @@ class Perfil extends ChangeNotifier {
     if (lugar < 0) return () {};
     final quitada = _pistas.removeAt(lugar);
     final estaba = _pista.id == id;
-    if (estaba) _pista = Pista.boombap;
+    if (estaba) _pista = Pista.inicial;
     _cambio();
     return () {
       if (_pistas.any((p) => p.id == id)) return;
       _pistas.insert(lugar.clamp(0, _pistas.length), quitada);
-      if (estaba && _pista == Pista.boombap) _pista = quitada;
+      if (estaba && _pista == Pista.inicial) _pista = quitada;
       _cambio();
     };
   }
@@ -255,7 +255,7 @@ class Perfil extends ChangeNotifier {
     _rimas.clear();
     _pistas.clear();
     _rival = Rival.hipbot;
-    _pista = Pista.boombap;
+    _pista = Pista.inicial;
     _lugar = Lugar.club;
   }
 

@@ -50,7 +50,7 @@ void main() {
     });
   });
 
-  test('la cuenta da una palabra por golpe', () {
+  test('la cuenta cae en los tiempos 2, 3 y 4, y se entra en el 1', () {
     final silabas = cantar(palabras(textoCuenta));
     expect(silabas, hasLength(lugaresCuenta.length));
     expect(
@@ -58,7 +58,7 @@ void main() {
         for (final (i, s) in silabas.indexed)
           if (s.acento) lugaresCuenta[i],
       ],
-      [0, 4, 8, 12],
+      [4, 8, 12],
     );
   });
 

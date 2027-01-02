@@ -182,12 +182,14 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
     ],
   ];
 
-  /// La cuenta, grande, hasta que empieza. Null cuando ya empezó.
+  /// La cuenta, grande: 3, 2, 1 en los tiempos 2, 3 y 4, y «¡Tiempo!» en el 1,
+  /// que ya es del usuario. Null después.
   String? cuenta(double? van) => switch (van) {
     null => 'Prepárate…',
-    >= 0 => null,
+    >= 0.25 => null,
+    >= 0 => '¡Tiempo!',
     < -1 => '',
-    _ => const ['3', '2', '1', '¡Tiempo!'][((van + 1) * 4).floor()],
+    _ => const ['', '3', '2', '1'][((van + 1) * 4).floor()],
   };
 
   List<Widget> botonesDelFinal(Colores c, String otra) => [

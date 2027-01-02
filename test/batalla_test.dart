@@ -502,8 +502,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
       // El micrófono ya oye, pero el turno espera a la cuenta.
       expect(voz.verso, isNotNull);
-      const golpe = Duration(microseconds: 60000000 ~/ 90);
-      for (final palabra in ['3', '2', '1', '¡Tiempo!']) {
+      final golpe = Duration(microseconds: 60000000 ~/ Pista.inicial.bpm);
+      for (final (i, palabra) in ['', '3', '2', '1', '¡Tiempo!'].indexed) {
         expect(
           find.descendant(
             of: find.byType(Marcha),
@@ -511,14 +511,15 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(voz.turnos, 0);
+        // «¡Tiempo!» es el primer golpe del usuario.
+        expect(voz.turnos, i < 4 ? 0 : 1);
         await t.pump(golpe ~/ 2);
         await t.pump(golpe ~/ 2);
       }
       expect(voz.turnos, 1);
       expect(find.text('Línea 1 de 4'), findsOneWidget);
       expect(find.text('11 s'), findsOneWidget);
-      await t.pump(golpe * 12);
+      await t.pump(golpe * 11);
       expect(find.text('Línea 4 de 4'), findsOneWidget);
       await t.pump(golpe * 4);
       expect(find.text('¡Tiempo!'), findsOneWidget);
@@ -546,7 +547,7 @@ void main() {
       await t.pumpAndSettle();
       await tocar(t, 'Batallar con la voz');
       await t.pump();
-      const compas = Duration(microseconds: 60000000 * 4 ~/ 90);
+      final compas = Duration(microseconds: 60000000 * 4 ~/ Pista.inicial.bpm);
       await t.pump(const Duration(milliseconds: 100));
       await t.pump(compas);
       expect(voz.turnos, 1);
@@ -589,7 +590,7 @@ void main() {
       await t.pumpAndSettle();
       await tocar(t, 'Batallar con la voz');
       await t.pump();
-      const compas = Duration(microseconds: 60000000 * 4 ~/ 90);
+      final compas = Duration(microseconds: 60000000 * 4 ~/ Pista.inicial.bpm);
       await t.pump(const Duration(milliseconds: 100));
       await t.pump(compas);
       // Empieza medio compás después.
@@ -656,7 +657,7 @@ void main() {
       t,
     ) async {
       await empezar(t);
-      expect(voz.pista, Pista.boombap);
+      expect(voz.pista, Pista.inicial);
       expect(find.text('Te escucho, tira tu verso'), findsOneWidget);
 
       voz.alOir!('traigo una');
@@ -735,7 +736,7 @@ void main() {
       await t.pump();
       expect(
         t.widget<Escenario>(find.byType(Escenario).first).golpe,
-        Duration(microseconds: 60000000 ~/ Pista.boombap.bpm),
+        Duration(microseconds: 60000000 ~/ Pista.inicial.bpm),
       );
       expect(t.hasRunningAnimations, isTrue);
       await t.tap(find.byTooltip('Apagar la pista'));
@@ -747,7 +748,7 @@ void main() {
       await abrir(t);
       await t.tap(find.byTooltip('Poner la pista'));
       await t.pump();
-      expect(voz.pista, Pista.boombap);
+      expect(voz.pista, Pista.inicial);
       await t.tap(find.byTooltip('Apagar la pista'));
       await t.pump();
       await t.tap(find.byTooltip('Batallar con la voz'));
@@ -896,7 +897,7 @@ void main() {
       );
       perfil
         ..guardarPista(video)
-        ..pista = Pista.boombap;
+        ..pista = Pista.inicial;
       await abrir(t, armar: true);
       await tocar(t, 'Base pesada');
       await t.pumpAndSettle();
@@ -940,7 +941,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byType(Tornamesa));
       await t.pumpAndSettle();
-      expect(voz.pista, Pista.boombap);
+      expect(voz.pista, Pista.inicial);
 
       await t.drag(perilla, const Offset(0, -60));
       await t.pumpAndSettle();
@@ -948,7 +949,7 @@ void main() {
       expect(voz.pista, perfil.pista);
       expect(
         voz.pista!.compas,
-        closeTo(Pista.boombap.compas / voz.pista!.velocidad, 1e-9),
+        closeTo(Pista.inicial.compas / voz.pista!.velocidad, 1e-9),
       );
 
       // Un cuarto de vuelta de la mano, desde la derecha hacia abajo.
@@ -971,7 +972,7 @@ void main() {
       await t.ensureVisible(find.byTooltip('Volver al menú'));
       await volver(t);
       expect(voz.pista, isNull);
-      expect(perfil.pista, Pista.boombap);
+      expect(perfil.pista, Pista.inicial);
     });
 
     testWidgets('si la pista no suena, lo dice y no sigue', (t) async {

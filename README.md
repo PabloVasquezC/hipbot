@@ -178,8 +178,8 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
   imagen sobre una malla que se dobla en el cuello, así que no hace falta otra imagen.
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
   reloj: un compás por línea. En libre lo cierra una pausa larga, y los compases dicen
-  cuántos versos fueron. La cuenta («3, 2, 1, ¡tiempo!») suena solo al principio:
-  después los turnos se pasan sin perder un compás, hasta completar las pasadas o hasta
+  cuántos versos fueron. La cuenta suena solo al principio: «3, 2, 1» en los
+  tiempos 2, 3 y 4 de un compás, para entrar en el 1 del siguiente. Después los turnos se pasan sin perder un compás, hasta completar las pasadas o hasta
   que el usuario calla o toca «Terminar».
 - El rival no espera a que el usuario termine: la voz demora 1,6 s por verso. Mientras
   rapea, `partirATiempo` separa sus líneas por los compases en que llegó cada palabra, y
@@ -193,9 +193,15 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
 - En iPhone, Safari a veces deja de entregar lo que oye
   ([WebKit 321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Por eso hay un
   tope de espera, y el texto siempre está disponible.
-- `assets/pistas` se genera con `herramientas/crear_pistas.py`, sin muestras de
-  terceros: dieciséis compases en cuatro partes que van cambiando. El tempo y el swing de
-  cada una están también en `lib/voz/pistas.dart`.
+- `assets/pistas` trae 27 pistas. Las 21 de `Pista.reales` son de productores que las
+  publicaron con licencia CC BY: `herramientas/pistas_reales.json` dice de dónde sale cada
+  una, su tempo y el segundo de su primer tiempo, y `herramientas/recortar_pistas.py` las
+  corta en compases enteros desde ahí. La licencia pide nombrar al autor: está en
+  `lib/pantallas/creditos.dart` y bajo el nombre de la pista. No sumes una con licencia NC
+  (no comercial), ND (sin cambios) ni SA. Van en Ogg Vorbis, que un iPhone antiguo no lee;
+  la que viene puesta va en FLAC, que suena en todos.
+  Las seis de `Pista.nuestras` las genera `herramientas/crear_pistas.py`, sin muestras de
+  terceros.
 - El usuario puede traer su pista (`lib/widgets/selector_pistas.dart`). De un archivo,
   `lib/voz/tempo.dart` saca el tempo y el primer golpe del compás, siempre que el tempo
   no cambie. En `lib/pantallas/ajustar_pista.dart` se comprueba con baquetas y se corrige

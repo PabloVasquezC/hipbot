@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pantallas/ajustar_pista.dart';
+import '../pantallas/creditos.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
@@ -218,6 +219,25 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
       );
   }
 
+  /// Las de la app, por velocidad: es lo que decide cómo se rapea encima.
+  static final _grupos = {
+    'Lentas': Pista.reales.where((p) => p.bpm < 78),
+    'Medias': Pista.reales.where((p) => p.bpm >= 78 && p.bpm < 90),
+    'Rápidas': Pista.reales.where((p) => p.bpm >= 90),
+    'Hechas por Hipbot': Pista.nuestras,
+  };
+
+  void _verCreditos() {
+    final acento = Colores.de(context).acento;
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ConAcento(acento, child: const Creditos()),
+        ),
+      ),
+    );
+  }
+
   Widget _ficha(Colores c, Pista p) {
     final elegida = p.id == _perfil.pista.id;
     return ChoiceChip(
@@ -327,7 +347,11 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
 
   static String _detalle(Pista p) {
     final tempo = '${p.tempo.round()} golpes por minuto';
-    return p.youtube == null ? tempo : 'YouTube, $tempo';
+    if (p.youtube != null) return 'YouTube, $tempo';
+    return switch (p.credito) {
+      null => tempo,
+      final credito => 'De ${credito.autor}, $tempo',
+    };
   }
 
   Widget _guardada(Colores c, Pista p) {
@@ -420,12 +444,17 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             (widget.conTornamesa ? _tornamesa : _nombre)(c, _perfil.pista),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [for (final p in Pista.values) _ficha(c, p)],
-            ),
+            for (final MapEntry(key: grupo, value: pistas)
+                in _grupos.entries) ...[
+              const SizedBox(height: 16),
+              Text(grupo, style: letra.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final p in pistas) _ficha(c, p)],
+              ),
+            ],
             if (guardadas.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
@@ -454,6 +483,11 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
                     style: botonTexto(c),
                     child: const Text('Usar un link de YouTube'),
                   ),
+                TextButton(
+                  onPressed: _verCreditos,
+                  style: botonTexto(c),
+                  child: const Text('Créditos de las pistas'),
+                ),
               ],
             ),
             if (_pideLink)

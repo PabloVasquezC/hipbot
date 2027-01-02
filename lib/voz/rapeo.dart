@@ -22,9 +22,11 @@ const hzVoz = 24000;
 /// que va antes de la primera vocal.
 const adelanto = 0.3;
 
-/// La cuenta antes de cada turno: un compás, una palabra por golpe.
-const textoCuenta = 'tres dos uno tiempo';
-const lugaresCuenta = [0.0, 4.0, 8.0, 10.0, 12.0, 14.0];
+/// La cuenta antes de empezar: un compás en que el primer golpe va solo con
+/// baquetas y los otros tres llevan una palabra. Después del «uno» viene el
+/// primer tiempo, que es donde se entra.
+const textoCuenta = 'tres dos uno';
+const lugaresCuenta = [4.0, 8.0, 12.0, 14.0];
 
 /// Lo que falta para el compás siguiente cuando el rival pasa el turno. Alcanza
 /// para que el micrófono abra antes de que le toque al usuario.
@@ -158,7 +160,7 @@ class Estudio {
 
   final _cuentas = <(Rival, Pista), Future<Float32List>>{};
 
-  /// «Tres, dos, uno, ¡tiempo!», una palabra por golpe y con baquetas. Empieza en
+  /// «Tres, dos, uno» en los tiempos 2, 3 y 4, con baquetas en los cuatro. Empieza en
   /// [adelanto], como un verso. Si la voz no llega pronto, van solo las
   /// baquetas.
   Future<Float32List> cuenta(Rival rival, Pista pista) async {
