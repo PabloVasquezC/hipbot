@@ -151,6 +151,8 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
   Blender y `herramientas/luces_raperos.py` deja las imágenes en `assets/escena`. Las
   caras son inventadas: mezclan rasgos del modelo humano de
   [MakeHuman](http://www.makehumancommunity.org) (CC0).
+- Los personajes llevan el ritmo solo con la cabeza. `lib/widgets/figura.dart` pone la
+  imagen sobre una malla que se dobla en el cuello, así que no hace falta otra imagen.
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
   reloj: un compás por línea. En libre lo cierra una pausa larga, y los compases dicen
   cuántos versos fueron. La cuenta («3, 2, 1, ¡tiempo!») suena solo al principio:
