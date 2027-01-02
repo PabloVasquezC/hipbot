@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/acierto.dart';
+import '../cerebro/compases.dart';
 import '../cerebro/puntaje.dart';
 import '../entrena/marcas.dart';
 import '../entrena/minuto.dart';
@@ -75,8 +76,8 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
   void alTerminar() {
     final s = sesion!;
     if (!hablando) s.texto = _campo.text;
-    final versos = partirMinuto(s.texto, hablando ? s.llegadas : const []);
-    if (versos.isEmpty) {
+    final letra = partirMinuto(s.texto, hablando ? s.llegadas : const []);
+    if (letra.versos.isEmpty) {
       return cortar(
         hablando
             ? 'No te escuché. Revisa el micrófono y prueba otra vez.'
@@ -85,18 +86,22 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
     }
     mostrarResultado();
     if (crisis) return;
-    for (final v in versos) {
+    for (final v in letra.versos) {
       widget.perfil.anotarVerso(
         primero: false,
         cierre: widget.cerebro.leer(v)?.palabraFinal,
       );
     }
     _record = false;
-    _analizar(versos);
+    _analizar(letra);
   }
 
-  void _analizar(List<String> versos) {
-    final a = Analisis(versos, tildar: widget.cerebro.tildar);
+  void _analizar(Letra letra) {
+    final a = Analisis(
+      letra.versos,
+      pausas: letra.pausas,
+      tildar: widget.cerebro.tildar,
+    );
     final record = widget.perfil.anotarMarca(marcaDeMinuto(_segundos), a.total);
     setState(() {
       _analisis = a;
@@ -105,25 +110,26 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
   }
 
   void _corregir() {
-    _campo.text = _analisis!.lineas.join('\n');
+    _campo.text = escribirLetra(_analisis!.lineas, _analisis!.pausas);
     setState(() => _corrigiendo = true);
   }
 
   void _listo() {
     final texto = _campo.text;
-    final versos = partirMinuto(texto, const []);
-    if (versos.isEmpty) return;
+    final letra = partirMinuto(texto, const []);
+    if (letra.versos.isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (widget.cerebro.hayCrisis(texto)) return setState(() => crisis = true);
     setState(() => _corrigiendo = false);
-    _analizar(versos);
+    _analizar(letra);
   }
 
   @override
   List<Widget> presentar(Colores c) => [
     Text(
       'Solo tú y la pista. Rapea lo que quieras hasta que se acabe el tiempo: '
-      'al final separo tus versos, pinto lo que rima y te doy tu puntaje.',
+      'al final ordeno tu letra, un verso por compás, pinto lo que rima y te doy '
+      'tu puntaje.',
       style: cuerpo(c),
     ),
     const SizedBox(height: 16),
@@ -344,6 +350,7 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
         spacing: 10,
         children: [
           for (final (i, linea) in a.lineas.indexed) ...[
+            if (a.pausas.contains(i)) const SizedBox(height: 14),
             Verso(
               linea,
               estilo: titular(c.tinta, 22).copyWith(height: 1.25),
@@ -377,7 +384,7 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
         Guardar(a.lineas, widget.perfil, delBot: false),
         Compartir(
           () => Lamina([
-            Estrofa(a.lineas, a.rimario.tramos),
+            Estrofa(a.lineas, a.rimario.tramos, pausas: a.pausas),
           ], titulo: widget.perfil.nombre),
           soloIcono: true,
         ),
@@ -387,7 +394,8 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
 
   List<Widget> _correccion(Colores c) => [
     Text(
-      'Si el micrófono entendió mal, arréglalo y vuelvo a contar.',
+      'Si el micrófono entendió mal, arréglalo y vuelvo a contar. Un renglón en '
+      'blanco separa estrofas.',
       style: cuerpo(c),
     ),
     const SizedBox(height: 10),

@@ -39,8 +39,8 @@ a su propio servicio (Google o Apple) y necesitar internet.
   medida). Todos están en `retos.dart`, con ejemplos que las pruebas revisan. Para sumar
   otro tipo, crea una clase `Recurso` y agrégala a `recursosDelJuego`. La ficha espera en la
   línea lo que demora el micrófono en entregar la palabra, y esa demora se descuenta.
-  En **Minuto libre** (`minuto.dart`) se rapea de corrido y al final se separan los
-  versos, se pintan, se puntúan con las mismas reglas de la batalla y se dice qué practicar.
+  En **Minuto libre** (`minuto.dart`) se rapea de corrido y al final se ordena la
+  letra, un verso por compás de la pista y en estrofas; los versos se pintan, se puntúan con las mismas reglas de la batalla y se dice qué practicar.
   Antes del puntaje va la mejor línea y qué tuvo de bueno (`lib/cerebro/acierto.dart`): solo
   lo que las reglas comprobaron; si nada sumó, no hay elogio.
   `sesion.dart` lleva la pista, el micrófono y el reloj de los dos: otro entrenamiento
@@ -139,6 +139,8 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
    cierre de dos líneas.
    `lib/cerebro/estrofa.dart` separa en versos lo que se dicta de corrido y decide a
    qué línea le rima cada respuesta: el bot copia el esquema del usuario (AABB, ABAB).
+   `lib/cerebro/compases.dart` ordena lo rapeado de corrido según los compases reales de
+   la pista, con tolerancia si la voz se atrasa, y agrupa los versos en estrofas.
    `lib/cerebro/estructura.dart` revisa estrofas: esquema de rima y medida.
    `lib/cerebro/puntaje.dart` da puntos a cada verso, del usuario y del rival, y guarda
    el motivo de cada uno. Solo suma lo que se comprueba en el texto; las antítesis salen

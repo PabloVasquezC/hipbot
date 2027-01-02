@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
+import '../cerebro/compases.dart';
 import '../cerebro/fonetica.dart';
 import '../cerebro/rimario.dart';
 import '../entrena/marcas.dart';
@@ -93,11 +94,16 @@ class _MiPerfilState extends State<MiPerfil> {
     }
   }
 
+  String _enEstrofas(String texto) {
+    final lineas = texto.split('\n');
+    return escribirLetra(lineas, pausasDeEstrofa(lineas));
+  }
+
   Lamina _lamina(RimaGuardada rima) {
     final lineas = rima.texto.split('\n');
     final tramos = buscarRimas(lineas, tildar: widget.tildar).tramos;
     return Lamina([
-      Estrofa(lineas, tramos),
+      Estrofa(lineas, tramos, pausas: pausasDeEstrofa(lineas)),
     ], titulo: rima.delBot ? 'Hipbot' : _perfil.nombre);
   }
 
@@ -336,7 +342,7 @@ class _MiPerfilState extends State<MiPerfil> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        r.texto,
+                        _enEstrofas(r.texto),
                         style: TextStyle(
                           fontSize: 17,
                           height: 1.35,
