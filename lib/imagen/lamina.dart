@@ -27,6 +27,37 @@ class Lamina extends StatelessWidget {
   /// Lo que va arriba: de quién es la letra, o «Mi letra» si no se sabe.
   final String titulo;
 
+  /// Solo con las líneas de esos [lugares], contadas de corrido. Conservan sus
+  /// colores aunque su pareja no venga. Si queda una sola voz, va en el título.
+  Lamina solo(Set<int> lugares) {
+    final quedan = <Estrofa>[];
+    var van = 0;
+    for (final e in estrofas) {
+      final suyas = [
+        for (var i = 0; i < e.lineas.length; i++)
+          if (lugares.contains(van + i)) i,
+      ];
+      van += e.lineas.length;
+      if (suyas.isEmpty) continue;
+      quedan.add(
+        Estrofa(
+          [for (final i in suyas) e.lineas[i]],
+          [for (final i in suyas) e.tramos.elementAtOrNull(i) ?? const []],
+          quien: e.quien,
+        ),
+      );
+    }
+    if (quedan case [Estrofa(:final lineas, :final tramos, :final quien?)]) {
+      return Lamina([
+        Estrofa(lineas, tramos),
+      ], titulo: quien == yo ? '' : quien);
+    }
+    return Lamina(quedan, titulo: titulo);
+  }
+
+  /// Cómo se llama el usuario si no ha elegido nombre.
+  static const yo = 'Yo';
+
   static const ancho = 1080.0;
 
   /// Vertical, como se ve más grande en un teléfono.

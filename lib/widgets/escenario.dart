@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../tema.dart';
+import 'figura.dart';
 
 /// La tarima de cada pantalla: humo, un foco blanco por la izquierda y otro del
 /// color del acento por la derecha. Con [golpe] las luces laten con la pista.
@@ -171,7 +172,7 @@ class _Humo extends StatelessWidget {
   );
 }
 
-/// El DJ, más atrás que el rival y cabeceando con la pista.
+/// El DJ, más atrás que el rival y llevando el ritmo con la cabeza.
 class _Dj extends StatelessWidget {
   const _Dj(this.pulso);
 
@@ -193,22 +194,18 @@ class _Dj extends StatelessWidget {
               Positioned(
                 left: -alto * 0.12,
                 bottom: caja.maxHeight * 0.16,
-                child: AnimatedBuilder(
-                  animation: pulso,
-                  builder: (_, figura) => Transform.translate(
-                    offset: Offset(
-                      0,
-                      4 * (1 - Curves.easeOutCubic.transform(pulso.value)),
-                    ),
-                    child: figura,
-                  ),
-                  child: Image.asset(
+                child: Semantics(
+                  image: true,
+                  label: 'DJ Surco, de jockey y audífonos',
+                  child: Figura(
                     'assets/escena/dj.webp',
-                    height: alto,
+                    alto: alto,
+                    movimiento: pulso,
+                    pose: () => Pose(
+                      baja: pulso.isAnimating ? 0.24 * cabeceo(pulso.value) : 0,
+                    ),
                     // Queda en la penumbra: el que manda es el rival.
-                    color: const Color(0xFFB0B0B8),
-                    colorBlendMode: BlendMode.modulate,
-                    semanticLabel: 'DJ Surco, de jockey y audífonos',
+                    tinte: const Color(0xFFB0B0B8),
                   ),
                 ),
               ),

@@ -3,9 +3,10 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../voz/rivales.dart';
+import 'figura.dart';
 
-/// El rival en la tarima: cabecea con la pista y, cuando le toca, se acerca al
-/// micrófono y mueve la boca.
+/// El rival en la tarima: lleva el ritmo con la cabeza y, cuando le toca, mueve
+/// la boca. El cuerpo no se mueve.
 class Rapero extends StatefulWidget {
   const Rapero({
     super.key,
@@ -30,8 +31,8 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 2800),
   );
 
-  /// Cuánto se ha acercado al micrófono.
-  late final _cerca = AnimationController(
+  /// Cuánto se ha metido en lo que rapea.
+  late final _rapea = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 260),
     value: widget.hablando ? 1 : 0,
@@ -79,36 +80,35 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
     }
     final destino = widget.hablando ? 1.0 : 0.0;
     if (quieto) {
-      _cerca.value = destino;
+      _rapea.value = destino;
     } else {
-      _cerca.animateTo(destino, curve: Curves.easeOutCubic);
+      _rapea.animateTo(destino, curve: Curves.easeOutCubic);
     }
   }
 
   @override
   void dispose() {
     _ritmo.dispose();
-    _cerca.dispose();
+    _rapea.dispose();
     super.dispose();
   }
 
   static String _imagen(Rival r, {bool boca = false}) =>
       'assets/escena/${r.name}${boca ? '_boca' : ''}.webp';
 
-  /// Baja en cada golpe, y al rapear se mece de un lado a otro.
-  Matrix4 _pose() {
+  /// Cabecea en cada golpe, y al rapear mira a un lado y a otro.
+  Pose _pose() {
     final t = _ritmo.value * 2 * pi;
-    final golpe = 1 - Curves.easeOutCubic.transform(widget.pulso.value);
-    final habla = _cerca.value;
-    return Matrix4.identity()
-      ..translateByDouble(
-        habla * 3 * sin(t),
-        5 * golpe + habla * 3 * sin(t * 3).abs(),
-        0,
-        1,
-      )
-      ..rotateZ(habla * 0.014 * sin(t))
-      ..scaleByDouble(1 + 0.05 * habla, 1 + 0.05 * habla, 1, 1);
+    final rapea = _rapea.value;
+    // Sin pista lleva su propio ritmo mientras rapea.
+    final golpe = widget.pulso.isAnimating
+        ? cabeceo(widget.pulso.value)
+        : rapea * cabeceo(_ritmo.value * 4);
+    return Pose(
+      baja: 0.21 * golpe,
+      gira: rapea * 0.09 * sin(t),
+      ladea: rapea * 0.035 * sin(t + 1),
+    );
   }
 
   @override
@@ -123,35 +123,19 @@ class _RaperoState extends State<Rapero> with TickerProviderStateMixin {
           alignment: Alignment.topCenter,
           maxHeight: alto,
           maxWidth: double.infinity,
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_ritmo, _cerca, widget.pulso]),
-            builder: (_, figura) => Transform(
-              alignment: Alignment.bottomCenter,
-              transform: _pose(),
-              child: figura,
-            ),
-            child: AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 300),
-              child: Stack(
-                key: ValueKey(widget.rival),
-                children: [
-                  Image.asset(
-                    _imagen(widget.rival),
-                    height: alto,
-                    excludeFromSemantics: true,
-                  ),
-                  FadeTransition(
-                    opacity: _boca,
-                    child: Image.asset(
-                      _imagen(widget.rival, boca: true),
-                      height: alto,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                ],
-              ),
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 300),
+            child: Figura(
+              _imagen(widget.rival),
+              key: ValueKey(widget.rival),
+              alto: alto,
+              movimiento: Listenable.merge([_ritmo, _rapea, widget.pulso]),
+              pose: _pose,
+              boca: _imagen(widget.rival, boca: true),
+              abre: () => _boca.value,
+              microfono: true,
             ),
           ),
         );
