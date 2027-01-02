@@ -8,7 +8,7 @@ Python que él pida:
     pip install bpy pillow
     python herramientas/crear_tornamesa.py
 
-Deja tornamesa.webp, surcos.webp y brazo.webp en assets/escena.
+Deja tornamesa.webp, surcos.webp, perilla.webp y brazo.webp en assets/escena.
 """
 
 import math
@@ -183,7 +183,6 @@ def cuerpo():
     caja(1.9, -0.75, 0.012, 0.03, 1.36, 0.006, negro, 0)
     for i in range(11):
         caja(1.79, -1.35 + 0.12 * i, 0.012, 0.05, 0.01, 0.004, metal, 0)
-    caja(1.9, -0.75, 0.02, 0.22, 0.14, 0.09, metal, 0.03)
     cilindro(-1.98, 1.42, 0, 0.09, 0.07, metal, 0.02)
     roja = material("roja", (1, 0.05, 0.02), 0.4, 0, 1.5)
     cilindro(-1.98, 1.42, 0.07, 0.035, 0.02, roja, 0.01)
@@ -205,6 +204,16 @@ def surcos_sueltos():
     blanco = Image.new("RGBA", brillo.size, (255, 255, 255, 255))
     blanco.putalpha(ImageChops.multiply(brillo, forma))
     blanco.save(DESTINO / "surcos.webp", quality=88, method=6)
+
+
+def perilla():
+    """Lo que se desliza para cambiar la velocidad."""
+    escena()
+    metal = material("metal", (0.72, 0.72, 0.74), 0.25, 1)
+    marca = material("marca", (0.02, 0.02, 0.02), 0.5)
+    caja(0, 0, 0.02, 0.36, 0.24, 0.12, metal, 0.04)
+    caja(0, 0, 0.14, 0.3, 0.025, 0.004, marca, 0)
+    retratar((0, 0), 0.44, 0.32, "perilla.webp")
 
 
 def brazo():
@@ -232,4 +241,5 @@ def brazo():
 
 cuerpo()
 surcos_sueltos()
+perilla()
 brazo()

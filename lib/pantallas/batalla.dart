@@ -389,7 +389,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   Future<void> _ponerPista() {
     final pista = _pista;
     final suena = _voz.sonarPista(pista).then((sono) {
-      if (!mounted || !_pistaSuena || pista != _pista) return;
+      if (!mounted || !_pistaSuena || pista.id != _pista.id) return;
       if (!sono) {
         return _silencio(
           pista.youtube == null
@@ -406,7 +406,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     return suena;
   }
 
-  Duration get _unGolpe => Duration(microseconds: 60000000 ~/ _pista.bpm);
+  Duration get _unGolpe => Duration(microseconds: 60000000 ~/ _pista.tempo);
 
   void _alternarPista() {
     _sinPista = _pistaSuena;
@@ -419,6 +419,14 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       _pistaSuena = false;
       _golpe = null;
     });
+  }
+
+  void _cambiarVelocidad(Pista pista) {
+    setState(() {
+      widget.perfil.pista = pista;
+      if (_golpe != null) _golpe = _unGolpe;
+    });
+    if (_pistaSuena) unawaited(_voz.sonarPista(pista));
   }
 
   /// Elige la pista y la deja sonando, para oír cómo es.
@@ -866,12 +874,15 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
             // Solo cabe uno: si se ve otra pantalla, el suyo manda.
             if (!_ajustando && widget.activa)
               if (_voz.video(_pista) case final video?)
-                FranjaDeVideo(
+                Caratula(
                   pista: _pista,
                   suena: _pistaSuena,
                   // Antes de batallar ya se ve más abajo, al elegir la pista.
-                  conTornamesa: _turnos.isNotEmpty,
+                  conVinilo: _turnos.isNotEmpty,
                   video: video,
+                  alAgarrar: _voz.puedeScratchear ? _voz.agarrar : null,
+                  alGirar: _voz.girar,
+                  alSoltar: _voz.soltar,
                 ),
             Expanded(
               child: SafeArea(
@@ -1143,6 +1154,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           alElegir: _elegirPista,
           suena: _pistaSuena,
           alAlternar: _alternarPista,
+          // En plena batalla el compás ya está en marcha.
+          alCambiarVelocidad: _fase == Fase.texto ? _cambiarVelocidad : null,
           alAjustar: (ajustando) {
             if (ajustando) _silencio();
             setState(() => _ajustando = ajustando);

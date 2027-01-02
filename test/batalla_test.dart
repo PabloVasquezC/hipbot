@@ -818,6 +818,47 @@ void main() {
       expect(perfil.pistas, [video]);
     });
 
+    testWidgets('la perilla cambia la velocidad y el vinilo se scratchea', (
+      t,
+    ) async {
+      await abrir(t);
+      final perilla = find.bySemanticsLabel('Velocidad de la pista');
+      await t.ensureVisible(find.byType(Tornamesa));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Tornamesa));
+      await t.pumpAndSettle();
+      expect(voz.pista, Pista.boombap);
+
+      await t.drag(perilla, const Offset(0, -60));
+      await t.pumpAndSettle();
+      expect(voz.pista!.velocidad, inInclusiveRange(1.05, 1.2));
+      expect(voz.pista, perfil.pista);
+      expect(
+        voz.pista!.compas,
+        closeTo(Pista.boombap.compas / voz.pista!.velocidad, 1e-9),
+      );
+
+      // Un cuarto de vuelta de la mano, desde la derecha hacia abajo.
+      final t0 = t.getTopLeft(find.byType(Tornamesa));
+      final u = t.getSize(find.byType(Tornamesa)).width / 4.5;
+      final eje = t0 + Offset(1.7, 1.75) * u;
+      final mano = await t.startGesture(eje + Offset(u, 0));
+      await mano.moveTo(eje + Offset(u * 0.7, u * 0.7));
+      await mano.moveTo(eje + Offset(0, u));
+      expect(voz.mano!.last, closeTo(1.8 / 4, 0.01));
+      await mano.moveTo(eje + Offset(u, 0));
+      expect(voz.mano!.last, closeTo(0, 0.01));
+      expect(voz.sueltas, 0);
+      await mano.up();
+      expect(voz.sueltas, 1);
+      // La pista no paró.
+      expect(voz.pista, isNotNull);
+
+      await tocar(t, 'Volver a la velocidad normal');
+      await t.pumpAndSettle();
+      expect(voz.pista, Pista.boombap);
+    });
+
     testWidgets('si la pista no suena, lo dice y no sigue', (t) async {
       perfil.guardarPista(
         const Pista.propia(

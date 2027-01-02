@@ -55,6 +55,24 @@ class VozFalsa implements Voz {
   }
 
   @override
+  bool get puedeScratchear => true;
+
+  /// Por dónde fue la mano sobre el vinilo, o null si no lo tiene.
+  List<double>? mano;
+  var sueltas = 0;
+  @override
+  bool agarrar() {
+    if (pista == null) return false;
+    mano = [];
+    return true;
+  }
+
+  @override
+  void girar(double segundos) => mano!.add(segundos);
+  @override
+  void soltar() => sueltas++;
+
+  @override
   bool marcarGolpes = false;
   @override
   bool get puedeMarcarGolpes => true;
