@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
+import 'package:hipbot/cerebro/pares.dart';
 import 'package:hipbot/cerebro/rimario.dart';
 import 'package:hipbot/imagen/lamina.dart';
 import 'package:hipbot/pantallas/colorear.dart';
@@ -98,6 +99,10 @@ void main() {
 
     await tocar('Ver un ejemplo');
     await tocar('Compartir imagen');
+    // Primero se eligen las líneas; con «Todas» van las cuatro.
+    expect(find.byType(Lamina), findsNothing);
+    await tocar('Todas');
+    await tocar('Ver la imagen');
     Finder enLamina(Finder que) =>
         find.descendant(of: find.byType(Lamina), matching: que);
     expect(enLamina(find.text('MC Prueba')), findsOneWidget);
@@ -109,12 +114,19 @@ void main() {
     );
     expect(enLamina(find.byType(ButtonStyleButton)), findsNothing);
 
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Descargar'));
-      for (var i = 0; i < 50 && png == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+    Future<void> esperar(bool Function() listo) async {
+      for (var i = 0; i < 100 && !listo(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
       }
-    });
+    }
+
+    final descargar = find.widgetWithText(TextButton, 'Descargar');
+    await esperar(() => tester.widget<TextButton>(descargar).enabled);
+    await tester.tap(descargar);
+    await esperar(() => png != null);
     await tester.pumpAndSettle();
     expect(find.text('Quedó en tu galería.'), findsOneWidget);
     // El ancho y el alto van en la cabecera del PNG.
@@ -123,5 +135,35 @@ void main() {
       (cabecera.getUint32(16), cabecera.getUint32(20)),
       (Lamina.ancho, Lamina.alto),
     );
+  });
+
+  test('solo con las líneas elegidas', () {
+    const verde = [(inicio: 0, fin: 1, timbre: Timbre.a, juego: false)];
+    final lamina = Lamina(const [
+      Estrofa(['a', 'b'], [verde, []], quien: 'Ana'),
+      Estrofa(['c', 'd'], [[], verde], quien: 'Chispa'),
+    ], titulo: 'Ana contra Chispa');
+
+    final cruzada = lamina.solo({0, 3});
+    expect(cruzada.titulo, 'Ana contra Chispa');
+    expect(
+      [for (final e in cruzada.estrofas) e.lineas],
+      [
+        ['a'],
+        ['d'],
+      ],
+    );
+    expect(
+      [for (final e in cruzada.estrofas) e.tramos],
+      [
+        [verde],
+        [verde],
+      ],
+    );
+
+    // Con una sola voz no hace falta decir dos veces de quién es.
+    final suya = lamina.solo({3});
+    expect((suya.titulo, suya.estrofas.single.quien), ('Chispa', null));
+    expect(suya.estrofas.single.lineas, ['d']);
   });
 }
