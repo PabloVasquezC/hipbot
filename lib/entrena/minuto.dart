@@ -20,26 +20,28 @@ const _alcance = 4;
 List<String> partirMinuto(String texto, List<double> llegadas) {
   final ps = texto.trim().split(RegExp(r'\s+'));
   if (palabras(texto).isEmpty) return const [];
+  // Escrito, cada renglón es un verso.
+  if (llegadas.isEmpty) {
+    return [
+      for (final v in partirVersos(texto))
+        if (palabras(v).isNotEmpty) v,
+    ];
+  }
   double llega(int i) => llegadas[min(i, llegadas.length - 1)];
   final versos = <String>[];
   var desde = 0;
   for (var i = 1; i <= ps.length; i++) {
-    if (i < ps.length &&
-        (llegadas.isEmpty || llega(i) - llega(i - 1) <= _silencio)) {
+    if (i < ps.length && llega(i) - llega(i - 1) <= _silencio) {
       continue;
     }
     final tanda = ps.sublist(desde, i).join(' ');
-    if (llegadas.isEmpty) {
-      versos.addAll(partirVersos(tanda));
-    } else {
-      // Cada tanda empieza con su primera palabra, como un turno libre.
-      final salida = llega(desde) - 0.23;
-      versos.addAll(
-        partirATiempo(tanda, [
-          for (var j = desde; j < i; j++) llega(j) - salida,
-        ], contarVersos(tanda, llega(i - 1) - llega(desde))),
-      );
-    }
+    // Cada tanda empieza con su primera palabra, como un turno libre.
+    final salida = llega(desde) - 0.23;
+    versos.addAll(
+      partirATiempo(tanda, [
+        for (var j = desde; j < i; j++) llega(j) - salida,
+      ], contarVersos(tanda, llega(i - 1) - llega(desde))),
+    );
     desde = i;
   }
   return [
