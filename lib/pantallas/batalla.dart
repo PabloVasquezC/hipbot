@@ -1682,6 +1682,7 @@ class _TurnoVista extends StatelessWidget {
                 color: c.tinta,
               ),
               tramos: colores(i),
+              marcas: puntajes == null ? const [] : marcasDe(puntajes.$1, i),
             ),
         ]),
         const SizedBox(height: 14),
@@ -1723,6 +1724,9 @@ class _TurnoVista extends StatelessWidget {
                     verso.texto,
                     estilo: titular(c.tinta, r.versos.length > 2 ? 24 : 31),
                     tramos: colores(turno.lineas.length + i),
+                    marcas: puntajes == null
+                        ? const []
+                        : marcasDe(puntajes.$2, i),
                   ),
               ]),
             ),

@@ -21,6 +21,10 @@ class Colores extends ThemeExtension<Colores> {
   Color get tarjeta => const Color(0xFF171517);
   Color get borde => const Color(0xFF3B3739);
 
+  /// Detrás de las palabras que arman un recurso literario. Oscuro, para que se
+  /// sigan leyendo los colores de las rimas.
+  Color get marca => const Color(0xFF4A4550);
+
   /// Avisos y cursor.
   Color get rima => const Color(0xFFF2B93B);
 

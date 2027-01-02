@@ -1,8 +1,8 @@
 /// El puntaje de cada verso: suma por lo que se puede comprobar en el texto y
 /// dice por qué dio cada punto.
 ///
-/// La metáfora, la ironía y el doble sentido no suman, porque ninguna regla los
-/// reconoce con seguridad.
+/// La metáfora y la ironía no suman, porque ninguna regla las reconoce con
+/// seguridad. El doble sentido, solo con las palabras de trucos.dart.
 library;
 
 import 'dart:math';
@@ -10,6 +10,7 @@ import 'dart:math';
 import 'fonetica.dart';
 import 'opuestos.dart';
 import 'rimario.dart';
+import 'trucos.dart';
 
 /// Lo que se explica al usuario. Los puntos salen de aquí mismo.
 const reglasDelPuntaje = [
@@ -25,12 +26,25 @@ const reglasDelPuntaje = [
     'Cada palabra que rima adentro del verso, hasta $_topeAdentro puntos',
   ),
   (_juego, 'Juego de palabras: suena igual y se corta distinto'),
+  (
+    _sentido,
+    'Doble sentido: una palabra repetida con otro significado. Solo reconozco '
+        'algunas',
+  ),
+  (_retruecano, 'Retruécano: las mismas palabras en el orden contrario'),
+  (
+    _parecidas,
+    'Paronomasia: palabras casi iguales. Cada una más suma 1, hasta '
+        '$_topeParecidas puntos',
+  ),
   (_anagrama, 'Anagrama: las mismas letras en otro orden'),
   (_antitesis, 'Antítesis: dos palabras opuestas'),
   (
     _aliteracion,
     'Aliteración: tres palabras seguidas parten con el mismo sonido',
   ),
+  (_comparacion, 'Comparación: con «como un» o «igual que»'),
+  (_derivacion, 'Derivación: dos palabras de la misma raíz'),
   (_anafora, 'Anáfora: empieza igual que el verso anterior'),
 ];
 
@@ -46,11 +60,23 @@ const _anagrama = 3;
 const _antitesis = 2;
 const _aliteracion = 2;
 const _anafora = 1;
+const _sentido = 4;
+const _retruecano = 4;
+const _parecidas = 3;
+const _topeParecidas = 6;
+const _comparacion = 2;
+const _derivacion = 1;
 
 /// Una razón por la que el verso ganó puntos.
-typedef Merito = ({int puntos, String motivo});
+class Merito {
+  const Merito(this.puntos, this.motivo, [this.donde = const []]);
 
-extension ConRecurso on Merito {
+  final int puntos;
+  final String motivo;
+
+  /// Las palabras que arman el recurso, para señalarlas en la letra.
+  final List<Lugar> donde;
+
   /// El recurso que se usó, o null si es la rima del cierre. Su motivo parte con
   /// el nombre: «Anagrama: …».
   String? get recurso {
@@ -70,25 +96,34 @@ class Puntaje {
   int get puntos => meritos.fold(0, (n, m) => n + m.puntos);
 }
 
+/// Lo que hay que señalar en el verso [linea]: las palabras de sus recursos, que
+/// pueden completarse en otro verso.
+List<Lugar> marcasDe(List<Puntaje> puntajes, int linea) => [
+  for (final p in puntajes)
+    for (final m in p.meritos)
+      for (final l in m.donde)
+        if (l.linea == linea) l,
+];
+
 int sumar(Iterable<Puntaje> puntajes) =>
     puntajes.fold(0, (n, p) => n + p.puntos);
 
 class _Linea {
-  _Linea(this.texto, Tildar tildar)
-    : ps = [
-        for (final p in palabras(texto).map(tildar))
-          // Lo que no tiene vocales no se pronuncia.
-          if (analizar(p).vocales.isNotEmpty) p,
-      ];
+  _Linea(this.texto, this.lugar, Tildar tildar)
+    : dichas = dichasDe(texto, lugar, tildar);
 
   final String texto;
-  final List<String> ps;
+
+  /// Qué verso del turno es. Los del rival van con -1.
+  final int lugar;
+  final List<Dicha> dichas;
+  late final ps = [for (final d in dichas) d.texto];
   late final silabas = silabasDeVerso(ps);
 
   /// Las palabras con acento propio.
   late final llenas = [
-    for (final (i, p) in ps.indexed)
-      if (i == ps.length - 1 || !atonas.contains(p)) p,
+    for (final (i, d) in dichas.indexed)
+      if (i == dichas.length - 1 || !atonas.contains(d.texto)) d,
   ];
 }
 
@@ -101,13 +136,20 @@ List<Puntaje> puntuar(
   List<String> rival = const [],
   Tildar tildar = ponerTilde,
 }) {
-  final mias = [for (final l in lineas) _Linea(l, tildar)];
-  final suyas = [for (final l in rival) _Linea(l, tildar)];
+  final mias = [for (final (i, l) in lineas.indexed) _Linea(l, i, tildar)];
+  final suyas = [for (final l in rival) _Linea(l, -1, tildar)];
   final rimario = buscarRimas([...rival, ...lineas], tildar: tildar);
+  // Un verso repetido no suma, así que tampoco arma trucos.
+  final dichos = <String>{};
+  final trucos = buscarTrucos([
+    for (final l in mias)
+      if (dichos.add(l.ps.join(' '))) l.dichas,
+  ]);
   return [
     for (final (i, linea) in mias.indexed)
       _puntuar(
         linea,
+        trucos: trucos.where((t) => t.linea == i),
         anteriores: mias.sublist(0, i),
         otras: [
           for (final (j, otra) in mias.indexed)
@@ -126,6 +168,7 @@ Puntaje _puntuar(
   required List<_Linea> anteriores,
   required List<_Linea> otras,
   required List<Pareja> juego,
+  required Iterable<Truco> trucos,
 }) {
   if (linea.ps.isEmpty) return const Puntaje([]);
   final frase = linea.ps.join(' ');
@@ -137,6 +180,18 @@ Puntaje _puntuar(
     ..._final(linea, otras),
     ..._internas(linea),
     ?_calambur(linea, juego),
+    for (final t in trucos)
+      Merito(
+        switch (t.nombre) {
+          'Doble sentido' => _sentido,
+          'Retruécano' => _retruecano,
+          'Paronomasia' => min(_topeParecidas, _parecidas + t.cuantas - 2),
+          'Comparación' => _comparacion,
+          _ => _derivacion,
+        },
+        '${t.nombre}: ${t.detalle}',
+        t.donde,
+      ),
     ?_deLetras(linea, previa),
     ?_opuestas(linea, previa),
     ?_mismoSonido(linea),
@@ -167,24 +222,18 @@ List<Merito> _final(_Linea linea, List<_Linea> otras) {
     final silabas = _silabasQueRiman(linea, otra);
     final meritos = <Merito>[
       switch (tipo) {
-        TipoRima.consonante => (
-          puntos: _consonante,
-          motivo: 'Rima consonante con «$b»',
-        ),
-        TipoRima.asonante => (
-          puntos: _asonante,
-          motivo: 'Rima asonante con «$b»',
-        ),
+        TipoRima.consonante => Merito(_consonante, 'Rima consonante con «$b»'),
+        TipoRima.asonante => Merito(_asonante, 'Rima asonante con «$b»'),
       },
       if (silabas > 2)
-        (
-          puntos: min(_topeSilabas, (silabas - 2) * _porSilaba),
-          motivo: 'Multisilábica: coinciden $silabas sílabas seguidas',
+        Merito(
+          min(_topeSilabas, (silabas - 2) * _porSilaba),
+          'Multisilábica: coinciden $silabas sílabas seguidas',
         ),
       if ([a, b].every(
         (p) => analizar(p).acentuacion.index >= Acentuacion.esdrujula.index,
       ))
-        (puntos: _esdrujula, motivo: 'Esdrújula con esdrújula'),
+        Merito(_esdrujula, 'Esdrújula con esdrújula'),
     ];
     final total = meritos.fold(0, (n, m) => n + m.puntos);
     if (total > record) (mejor, record) = (meritos, total);
@@ -208,7 +257,7 @@ int _silabasQueRiman(_Linea a, _Linea b) {
 /// Palabras del mismo verso con rima consonante: «la letra completa y concreta».
 Iterable<Merito> _internas(_Linea linea) sync* {
   final familias = <String, Set<String>>{};
-  for (final p in linea.llenas) {
+  for (final Dicha(texto: p) in linea.llenas) {
     final clave = analizar(p).consonante;
     // Con una sola vocal, como en «está» y «va», calza cualquier frase.
     if (clave.length > 1) familias.putIfAbsent(clave, () => {}).add(p);
@@ -218,17 +267,18 @@ Iterable<Merito> _internas(_Linea linea) sync* {
     final puntos = min(quedan, (f.length - 1) * _adentro);
     if (puntos < 1) continue;
     quedan -= puntos;
-    yield (puntos: puntos, motivo: 'Riman adentro del verso: ${_citar(f)}');
+    yield Merito(puntos, 'Riman adentro del verso: ${citar(f)}');
   }
 }
 
 Merito? _calambur(_Linea linea, List<Pareja> juegos) {
   for (final j in juegos) {
-    if (linea.texto.contains(j.una) || linea.texto.contains(j.otra)) {
-      return (
-        puntos: _juego,
-        motivo: 'Juego de palabras: ${_citar([j.una, j.otra])}',
-      );
+    for (final suyo in [j.una, j.otra]) {
+      final inicio = linea.texto.indexOf(suyo);
+      if (inicio < 0) continue;
+      return Merito(_juego, 'Juego de palabras: ${citar([j.una, j.otra])}', [
+        (linea: linea.lugar, inicio: inicio, fin: inicio + suyo.length),
+      ]);
     }
   }
   return null;
@@ -236,18 +286,24 @@ Merito? _calambur(_Linea linea, List<Pareja> juegos) {
 
 /// Un par de palabras, una de esta línea y otra de esta misma o de la anterior,
 /// que cumple [vale].
-(String, String)? _par(
+(Dicha, Dicha)? _par(
   _Linea linea,
   _Linea? previa,
   bool Function(String a, String b) vale,
 ) {
   for (final (i, b) in linea.llenas.indexed) {
     for (final a in [...?previa?.llenas, ...linea.llenas.take(i)]) {
-      if (vale(a, b)) return (a, b);
+      if (vale(a.texto, b.texto)) return (a, b);
     }
   }
   return null;
 }
+
+Merito _dePar(int puntos, String nombre, (Dicha, Dicha) par) => Merito(
+  puntos,
+  '$nombre: ${citar([par.$1.texto, par.$2.texto])}',
+  [par.$1.lugar, par.$2.lugar],
+);
 
 Merito? _deLetras(_Linea linea, _Linea? previa) {
   String letras(String p) => (sinTildes(p).split('')..sort()).join();
@@ -258,31 +314,35 @@ Merito? _deLetras(_Linea linea, _Linea? previa) {
         a.length > 3 && sinTildes(a) != sinTildes(b) && letras(a) == letras(b),
   );
   if (par == null) return null;
-  return (puntos: _anagrama, motivo: 'Anagrama: ${_citar([par.$1, par.$2])}');
+  return _dePar(_anagrama, 'Anagrama', par);
 }
 
 Merito? _opuestas(_Linea linea, _Linea? previa) {
   final par = _par(linea, previa, sonOpuestas);
   if (par == null) return null;
-  return (puntos: _antitesis, motivo: 'Antítesis: ${_citar([par.$1, par.$2])}');
+  return _dePar(_antitesis, 'Antítesis', par);
 }
 
 /// Tres palabras distintas y seguidas que parten con la misma consonante.
 Merito? _mismoSonido(_Linea linea) {
-  var racha = <String>{};
+  var racha = <Dicha>[];
   String? sonido;
   for (final p in linea.llenas) {
-    final f = analizar(p).silabas.first.first;
+    final f = analizar(p.texto).silabas.first.first;
     final suyo = f.vocal ? null : f.sonido;
     if (suyo == null || suyo != sonido) {
       if (racha.length > 2) break;
-      racha = {};
+      racha = [];
     }
     sonido = suyo;
-    if (suyo != null) racha.add(p);
+    if (suyo != null && racha.every((d) => d.texto != p.texto)) racha.add(p);
   }
   if (racha.length < 3) return null;
-  return (puntos: _aliteracion, motivo: 'Aliteración: ${_citar(racha)}');
+  return Merito(
+    _aliteracion,
+    'Aliteración: ${citar(racha.map((d) => d.texto))}',
+    [for (final d in racha) d.lugar],
+  );
 }
 
 Merito? _mismoComienzo(_Linea linea, _Linea? previa) {
@@ -294,13 +354,12 @@ Merito? _mismoComienzo(_Linea linea, _Linea? previa) {
   }
   // Dos versos que parten con «en la» no lo hacen por gusto.
   if (iguales.every(atonas.contains)) return null;
-  return (
-    puntos: _anafora,
-    motivo: 'Anáfora: repite el comienzo «${iguales.join(' ')}»',
+  return Merito(
+    _anafora,
+    'Anáfora: repite el comienzo «${iguales.join(' ')}»',
+    [
+      for (final l in [previa, linea])
+        for (final d in l.dichas.take(iguales.length)) d.lugar,
+    ],
   );
-}
-
-String _citar(Iterable<String> ps) {
-  final citas = [for (final p in ps) '«$p»'];
-  return '${citas.take(citas.length - 1).join(', ')} y ${citas.last}';
 }

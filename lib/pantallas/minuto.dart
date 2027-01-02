@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../cerebro/puntaje.dart';
 import '../entrena/marcas.dart';
 import '../entrena/minuto.dart';
 import '../entrena/sesion.dart';
@@ -13,6 +14,7 @@ import '../widgets/guardar.dart';
 import '../widgets/opciones.dart';
 import '../widgets/pagina.dart';
 import '../widgets/puntos.dart';
+import '../widgets/truco.dart';
 import '../widgets/verso.dart';
 import 'entrenamiento.dart';
 
@@ -303,17 +305,32 @@ class _MinutoState extends EstadoDeEntrenamiento<Minuto> {
   );
 
   List<Widget> _letra(Colores c, Analisis a) => [
+    if (a.puntajes.any((p) => p.meritos.any((m) => m.donde.isNotEmpty))) ...[
+      Text(
+        'Las palabras con fondo arman un recurso literario. Toca su nombre para '
+        'ver qué hiciste.',
+        style: cuerpo(c),
+      ),
+      const SizedBox(height: 10),
+    ],
     Tarjeta(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
-          for (final (i, linea) in a.lineas.indexed)
+          for (final (i, linea) in a.lineas.indexed) ...[
             Verso(
               linea,
               estilo: titular(c.tinta, 22).copyWith(height: 1.25),
               tramos: a.rimario.tramos[i],
+              marcas: marcasDe(a.puntajes, i),
             ),
+            SellosDeTrucos(
+              a.puntajes[i],
+              cerebro: widget.cerebro,
+              perfil: widget.perfil,
+            ),
+          ],
         ],
       ),
     ),
