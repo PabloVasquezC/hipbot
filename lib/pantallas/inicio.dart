@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../aprende/lecciones.dart';
+import '../cancion/transcriptor.dart';
 import '../cerebro/cerebro.dart';
 import '../comunidad/comunidad.dart';
 import '../perfil/perfil.dart';
@@ -11,6 +12,7 @@ import '../voz/voz.dart';
 import 'aprende.dart';
 import 'batalla.dart';
 import 'calza.dart';
+import 'cancion.dart';
 import 'colorear.dart';
 import 'comunidad.dart';
 import 'entrena.dart';
@@ -83,6 +85,20 @@ class _InicioState extends State<Inicio> {
             comunidad: comunidad,
             perfil: widget.perfil,
             tildar: widget.cerebro.tildar,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _abrirCancion() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConAcento(
+          Colores.aprende,
+          child: Cancion(
+            tildar: widget.cerebro.tildar,
+            crear: Transcriptor.new,
           ),
         ),
       ),
@@ -167,6 +183,7 @@ class _InicioState extends State<Inicio> {
             perfil: widget.perfil,
             onAbrir: _abrirLeccion,
             onColorear: _abrirColorear,
+            onCancion: Transcriptor.hay ? _abrirCancion : null,
           ),
           MiPerfil(
             perfil: widget.perfil,

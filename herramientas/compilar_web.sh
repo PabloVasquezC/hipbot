@@ -14,6 +14,7 @@ fi
 export PATH="$SDK/bin:$PATH"
 
 flutter --disable-analytics
+herramientas/bajar_oido.sh
 flutter build web --release --no-web-resources-cdn --base-href /app/ --output build/app
 
 # La portada usa el mismo cerebro y los mismos textos que la app.

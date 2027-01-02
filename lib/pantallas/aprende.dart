@@ -14,11 +14,15 @@ class Aprende extends StatelessWidget {
     required this.perfil,
     required this.onAbrir,
     required this.onColorear,
+    this.onCancion,
   });
 
   final Perfil perfil;
   final ValueChanged<Leccion> onAbrir;
   final VoidCallback onColorear;
+
+  /// Null donde no se puede transcribir.
+  final VoidCallback? onCancion;
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +92,33 @@ class Aprende extends StatelessWidget {
                 trailing: Icon(Icons.chevron_right, color: c.tinta),
               ),
             ),
+            if (onCancion case final abrir?) ...[
+              const SizedBox(height: 12),
+              Tarjeta(
+                relleno: EdgeInsets.zero,
+                child: ListTile(
+                  onTap: abrir,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  title: Text(
+                    'Analiza una canción',
+                    style: titular(c.tinta, 24),
+                  ),
+                  subtitle: Text(
+                    'Ponla a sonar y mira su letra pintada, con puntaje',
+                    style: TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 15,
+                      height: 1.3,
+                      color: c.tinta,
+                    ),
+                  ),
+                  trailing: Icon(Icons.chevron_right, color: c.tinta),
+                ),
+              ),
+            ],
             for (final grupo in Grupo.values) ...[
               Subtitulo(grupo.titulo),
               Tarjeta(
