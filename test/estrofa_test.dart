@@ -103,22 +103,64 @@ void main() {
             i + 0.2 + 0.8 * (j + 1) / v.split(' ').length,
       ];
       expect(partirATiempo(corrido, llegadas, versos.length), versos);
-      // A mitad de la tercera línea ya se conocen las dos primeras.
-      final van = llegadas.where((l) => l < 2.5).length;
-      expect(
-        partirATiempo(
+    });
+
+    /// Cuándo se oye cada palabra de quien entra en [entra] y demora [dura]
+    /// compases en cada línea.
+    List<double> oirlas({double entra = 0, double dura = 1}) => [
+      for (final (i, v) in versos.indexed)
+        for (final (j, _) in v.split(' ').indexed)
+          entra + dura * (i + 0.8 * (j + 1) / v.split(' ').length) + 0.2,
+    ];
+
+    test('entrar tarde o ir más lento no mueve los cortes', () {
+      final corrido = versos.join(' ');
+      for (final entra in [0.0, 0.3, 0.7]) {
+        for (final dura in [0.9, 1.0, 1.1]) {
+          expect(
+            partirATiempo(corrido, oirlas(entra: entra, dura: dura), 4),
+            versos,
+            reason: 'entra en $entra, $dura por línea',
+          );
+        }
+      }
+      // Sabe si va a alcanzar a terminar en sus cuatro compases.
+      double fin(double entra, double dura) {
+        final llegadas = oirlas(entra: entra, dura: dura);
+        final van = llegadas.where((l) => l < 3.7).length;
+        return terminara(
           corrido.split(' ').take(van).join(' '),
           llegadas.take(van).toList(),
-          2,
-          ahora: 2.5,
-        ),
-        versos.take(2),
+          4,
+          3.7,
+        );
+      }
+
+      expect(fin(0, 1), lessThan(4.1));
+      expect(fin(0.6, 1), greaterThan(4.2));
+      expect(terminara('', const [], 4, 3.7), 4);
+    });
+
+    test('en vivo solo da por segura una línea que no va a cambiar', () {
+      final corrido = versos.join(' ').split(' ');
+      final llegadas = oirlas();
+      final van = llegadas.where((l) => l < 3).length;
+      final (:lineas, :seguras) = lineasEnVivo(
+        corrido.take(van).join(' '),
+        llegadas.take(van).toList(),
+        3,
       );
-      // Lo que ya se contestó no se vuelve a repartir.
+      expect(seguras, greaterThanOrEqualTo(1));
+      expect(lineas.take(seguras), versos.take(seguras));
+      // Sin rimas ni silencios, cualquier corte vale lo mismo.
+      final parejo = List.filled(16, 'pan').join(' ');
       expect(
-        partirATiempo(corrido, const [], 4, fijas: [versos.first]).first,
-        versos.first,
+        lineasEnVivo(parejo, [
+          for (var i = 1; i <= 16; i++) i / 6,
+        ], 2.7).seguras,
+        0,
       );
+      expect(lineasEnVivo('', const [], 3).lineas, isEmpty);
     });
 
     test('en vivo copia el esquema sin conocer el final', () {
