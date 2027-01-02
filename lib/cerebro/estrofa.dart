@@ -8,13 +8,14 @@ import 'fonetica.dart';
 /// Cuántas líneas tira cada uno por turno.
 enum Formato {
   /// Las que quiera el usuario: el bot contesta con las mismas.
-  libre('Libre', null),
-  cuatro('4x4', 4),
-  ocho('8x8', 8);
+  libre('Libre', 'Las líneas que quieras, sin final', null),
+  cuatro('4x4', 'Cuatro líneas tú y cuatro el rival', 4),
+  ocho('8x8', 'Ocho líneas tú y ocho el rival', 8);
 
-  const Formato(this.nombre, this.lineas);
+  const Formato(this.nombre, this.resumen, this.lineas);
 
   final String nombre;
+  final String resumen;
   final int? lineas;
 }
 

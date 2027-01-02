@@ -93,6 +93,7 @@ class Batalla extends StatefulWidget {
     required this.perfil,
     required this.voz,
     required this.activa,
+    required this.alSalir,
   });
 
   final Cerebro cerebro;
@@ -101,6 +102,9 @@ class Batalla extends StatefulWidget {
 
   /// Falso mientras se ve otro módulo: ahí la batalla no suena.
   final bool activa;
+
+  /// Vuelve al menú. Recibe en qué iba la batalla, o null si no empezó.
+  final ValueChanged<String?> alSalir;
 
   @override
   State<Batalla> createState() => _BatallaState();
@@ -114,6 +118,9 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   /// Todo lo que dijo el bot, incluidas las rimas que el usuario cambió.
   final _dicho = <Respuesta>[];
   var _turnos = <Turno>[];
+
+  /// Se están eligiendo el rival, el formato y lo demás.
+  var _armando = true;
   var _formato = Formato.libre;
 
   /// Cuántas veces tira cada uno. En el formato libre no hay final.
@@ -417,7 +424,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   Duration get _unGolpe => Duration(microseconds: 60000000 ~/ _pista.tempo);
 
   void _alternarPista() {
-    _sinPista = _pistaSuena;
+    // Mientras se arma la batalla solo se está probando cómo suena.
+    _sinPista = _pistaSuena && !_armando;
     if (!_pistaSuena) {
       unawaited(_ponerPista());
       return;
@@ -427,14 +435,6 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       _pistaSuena = false;
       _golpe = null;
     });
-  }
-
-  void _cambiarVelocidad(Pista pista) {
-    setState(() {
-      widget.perfil.pista = pista;
-      if (_golpe != null) _golpe = _unGolpe;
-    });
-    if (_pistaSuena) unawaited(_voz.sonarPista(pista));
   }
 
   /// Elige la pista y la deja sonando, para oír cómo es.
@@ -455,6 +455,35 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     setState(() => widget.perfil.rival = rival);
     _prepararCuenta();
     unawaited(_decir([rival.saludo]));
+  }
+
+  /// Termina de armar la batalla y entra a ella.
+  void _empezar({required bool hablando}) {
+    _sinPista = false;
+    setState(() {
+      _armando = false;
+      _aviso = null;
+    });
+    if (hablando) {
+      unawaited(_rapear());
+    } else {
+      _interrumpir();
+    }
+  }
+
+  /// Un paso atrás: de una batalla sin versos a armarla, y de ahí al menú. La
+  /// que ya empezó queda esperando.
+  void _volver() {
+    _foco.unfocus();
+    if (!_armando && _turnos.isEmpty) {
+      _silencio();
+      setState(() => _armando = true);
+      return;
+    }
+    ScaffoldMessenger.of(context).clearSnackBars();
+    widget.alSalir(
+      _turnos.isEmpty ? null : 'Contra ${_rival.nombre}. ${_marcador()}',
+    );
   }
 
   Future<void> _rapear() async {
@@ -848,6 +877,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     final (fallo, desde) = (_fallo, _desde);
     setState(() {
       _turnos = [];
+      _armando = true;
       _fallo = null;
       _desde = 0;
       _sortear();
@@ -866,6 +896,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
               _reloj?.cancel();
               setState(() {
                 _turnos = anteriores;
+                _armando = false;
                 _formato = formato;
                 _pasadas = pasadas;
                 _consigna = consigna;
@@ -881,7 +912,13 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => PantallaEncendida(
     activa: _fase != Fase.texto,
-    child: _pantalla(Colores.de(context)),
+    child: PopScope(
+      canPop: !widget.activa,
+      onPopInvokedWithResult: (salio, _) {
+        if (!salio && widget.activa) _volver();
+      },
+      child: _pantalla(Colores.de(context)),
+    ),
   );
 
   Widget _pantalla(Colores c) {
@@ -909,12 +946,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                 Caratula(
                   pista: _pista,
                   suena: _pistaSuena,
-                  // Antes de batallar ya se ve más abajo, al elegir la pista.
-                  conVinilo: _turnos.isNotEmpty,
+                  conVinilo: true,
                   video: video,
-                  alAgarrar: _voz.puedeScratchear ? _voz.agarrar : null,
-                  alGirar: _voz.girar,
-                  alSoltar: _voz.soltar,
                 ),
             Expanded(
               child: SafeArea(
@@ -924,7 +957,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                     children: [
                       if (_consigna.modo != Modo.ninguno &&
                           !_terminada &&
-                          (_turnos.isNotEmpty || _fase != Fase.texto))
+                          !_armando)
                         ListenableBuilder(
                           listenable: _campo,
                           builder: (_, _) => TiraDeConsigna(
@@ -937,7 +970,11 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                           ),
                         ),
                       Expanded(
-                        child: _turnos.isEmpty ? _inicio(c) : _versos(c),
+                        child: _armando
+                            ? _opciones(c)
+                            : _turnos.isEmpty
+                            ? _inicio(c)
+                            : _versos(c),
                       ),
                       if (_aviso case final aviso?)
                         Container(
@@ -951,7 +988,9 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
                             ),
                           ),
                         ),
-                      if (_fase != Fase.texto)
+                      if (_armando)
+                        _listo(c)
+                      else if (_fase != Fase.texto)
                         _turnoHablado(c)
                       else if (_terminada)
                         _final(c)
@@ -980,11 +1019,14 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   /// versos, se le ve solo la cara y deja leer.
   Widget _cartel(Colores c, double alto) {
     final angosto =
-        alto < 480 ||
+        alto < (_armando ? 700 : 480) ||
         _pista.youtube != null ||
         _turnos.any((t) => t.lineas.length > 1);
     final altura = angosto
         ? (alto < 560 ? 96.0 : 128.0)
+        // Al armarla, el espacio es para las opciones.
+        : _armando
+        ? 150.0
         : min(300.0, alto * 0.38);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
@@ -1012,21 +1054,37 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   }
 
   Widget _cabecera(Colores c) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
+    padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
     child: Row(
       children: [
+        IconButton(
+          onPressed: _volver,
+          color: c.tinta,
+          tooltip: !_armando && _turnos.isEmpty
+              ? 'Volver a las opciones'
+              : 'Volver al menú',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(Icons.arrow_back),
+        ),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Hipbot', style: titular(c.tinta, 23)),
-              if (_turnos.isNotEmpty)
-                Text(
-                  _marcador(),
-                  style: TextStyle(fontSize: 14, color: c.tinta),
+          child: _armando
+              ? Semantics(
+                  header: true,
+                  child: Text('Arma tu batalla', style: titular(c.tinta, 26)),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Contra ${_rival.nombre}',
+                      style: titular(c.tinta, 21),
+                    ),
+                    Text(
+                      _marcador(),
+                      style: TextStyle(fontSize: 14, color: c.tinta),
+                    ),
+                  ],
                 ),
-            ],
-          ),
         ),
         if (_turnos.isNotEmpty)
           TextButton(
@@ -1038,25 +1096,24 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
             ),
             child: const Text('Nueva batalla'),
           ),
-        IconButton(
-          onPressed: _alternarPista,
-          isSelected: _pistaSuena,
-          color: c.tinta,
-          tooltip: _pistaSuena ? 'Apagar la pista' : 'Poner la pista',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Vinilo(pista: _pista, suena: _pistaSuena, lado: 36),
-        ),
+        if (!_armando)
+          IconButton(
+            onPressed: _alternarPista,
+            color: c.tinta,
+            tooltip: _pistaSuena ? 'Apagar la pista' : 'Poner la pista',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: Icon(_pistaSuena ? Icons.music_note : Icons.music_off),
+          ),
       ],
     ),
   );
 
-  /// Por ejemplo: «Contra Hipbot, pasada 1 de 2».
+  /// Por ejemplo: «4x4, pasada 1 de 2».
   String _marcador() {
-    final contra = 'Contra ${_rival.nombre}';
-    if (_formato == Formato.libre) return contra;
+    if (_formato == Formato.libre) return 'Formato libre';
     final leToca = !_pensando && _fase != Fase.respondiendo;
     final pasada = min(_pasadas, _tiradas + (leToca ? 1 : 0));
-    return '$contra, pasada $pasada de $_pasadas';
+    return '${_formato.nombre}, pasada $pasada de $_pasadas';
   }
 
   /// La invitación a rapear, según el formato elegido.
@@ -1107,115 +1164,173 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     ],
   );
 
-  Widget _inicio(Colores c) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+  /// Todo lo que se elige antes de batallar.
+  Widget _opciones(Colores c) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ListenableBuilder(
-          listenable: widget.perfil,
-          builder: (_, _) => Text(_invitacion(), style: titular(c.tinta, 28)),
-        ),
-        const SizedBox(height: 16),
-        ListenableBuilder(
-          listenable: widget.perfil,
-          builder: (_, _) => DiceElHost(
-            presentar(
-              mc: widget.perfil.nombre,
-              rival: _rival.nombre,
-              lugar: widget.perfil.lugar,
-              formato: _formato,
-              pasadas: _pasadas,
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Rotulo('Contra quién'),
+        const Subtitulo('Rival'),
         _rivales(c),
-        const SizedBox(height: 16),
-        const Rotulo('Dónde'),
-        SelectorDeLugares(
-          elegido: widget.perfil.lugar,
-          alElegir: (l) => setState(() => widget.perfil.lugar = l),
-        ),
-        const SizedBox(height: 16),
-        Opciones(
-          titulo: 'Formato',
-          opciones: {for (final f in Formato.values) f: f.nombre},
+        const Subtitulo('Formato'),
+        Fichas(
+          opciones: {for (final f in Formato.values) f: (f.nombre, f.resumen)},
           elegida: _formato,
           alElegir: (f) => setState(() {
-            _aviso = null;
             _formato = f;
             // La cantidad de objetos depende de las líneas.
             if (_consigna.modo == Modo.objetos) _sortear();
           }),
         ),
-        if (_formato != Formato.libre)
+        if (_formato != Formato.libre) ...[
+          const SizedBox(height: 16),
           Opciones(
             titulo: 'Pasadas: cuántas veces tira cada uno',
             opciones: {
               for (final n in {1, 2, 3, 4, _pasadas}) n: '$n',
             },
             elegida: _pasadas,
-            alElegir: (n) => setState(() {
-              _aviso = null;
-              _pasadas = n;
-            }),
+            alElegir: (n) => setState(() => _pasadas = n),
           ),
-        Opciones(
-          titulo: 'Modo',
-          opciones: {for (final m in Modo.values) m: m.nombre},
+        ],
+        const Subtitulo('Concepto'),
+        Fichas(
+          opciones: {for (final m in Modo.values) m: (m.nombre, m.resumen)},
           elegida: _consigna.modo,
-          alElegir: (m) => setState(() {
-            _aviso = null;
-            _sortear(m);
-          }),
+          alElegir: (m) => setState(() => _sortear(m)),
         ),
-        if (_consigna.modo != Modo.ninguno)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: TarjetaDeConsigna(
-              _consigna,
-              alCambiar: () => setState(_sortear),
-            ),
-          ),
-        const Rotulo('La pista que pone $dj'),
+        if (_consigna.modo != Modo.ninguno) ...[
+          const SizedBox(height: 8),
+          TarjetaDeConsigna(_consigna, alCambiar: () => setState(_sortear)),
+        ],
+        const Subtitulo('Escenario'),
+        SelectorDeLugares(
+          elegido: widget.perfil.lugar,
+          alElegir: (l) => setState(() => widget.perfil.lugar = l),
+        ),
+        const Subtitulo('Pista'),
         SelectorDePistas(
           perfil: widget.perfil,
           voz: _voz,
           alElegir: _elegirPista,
           suena: _pistaSuena,
           alAlternar: _alternarPista,
-          // En plena batalla el compás ya está en marcha.
-          alCambiarVelocidad: _fase == Fase.texto ? _cambiarVelocidad : null,
           alAjustar: (ajustando) {
             if (ajustando) _silencio();
             setState(() => _ajustando = ajustando);
           },
         ),
         const SizedBox(height: 20),
-        if (_voz.puedeEscuchar) ...[
-          FilledButton.icon(
-            onPressed: _rapear,
-            style: _relleno(c),
-            icon: const Icon(Icons.mic_none),
-            label: const Text('Batallar con la voz'),
+        Text(
+          _voz.puedeEscuchar
+              ? 'Si vas a hablar, usa audífonos: así el micrófono oye tu voz y '
+                    'no la pista.'
+              : 'Este navegador no entiende la voz, así que se batalla '
+                    'escribiendo. Para hablar, abre Hipbot en Chrome o Safari.',
+          style: TextStyle(fontSize: 16, height: 1.4, color: c.tinta),
+        ),
+      ],
+    ),
+  );
+
+  /// Lo elegido en una frase, siempre a la vista, y los botones para partir.
+  Widget _listo(Colores c) {
+    final formato = _formato == Formato.libre
+        ? 'Formato libre'
+        : '${_formato.nombre} a $_pasadas '
+              '${_pasadas == 1 ? 'pasada' : 'pasadas'}';
+    final tema = switch (_consigna.modo) {
+      Modo.concepto => 'con el concepto «${_consigna.motivos.single.nombre}»',
+      final m => m.nombre.toLowerCase(),
+    };
+    final escribir = _voz.puedeEscuchar
+        ? OutlinedButton(
+            onPressed: () => _empezar(hablando: false),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.tinta,
+              side: BorderSide(color: c.tinta.withValues(alpha: 0.35)),
+              minimumSize: const Size(80, 56),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            child: const Text('Escribiendo', style: TextStyle(fontSize: 16)),
+          )
+        : Expanded(
+            child: FilledButton(
+              onPressed: () => _empezar(hablando: false),
+              style: _relleno(c),
+              child: const Text('Batallar escribiendo'),
+            ),
+          );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.borde)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Contra ${_rival.nombre} ${widget.perfil.lugar.donde}',
+              style: titular(c.tinta, 21),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$formato, $tema, pista ${_pista.nombre}',
+              style: TextStyle(fontSize: 15, height: 1.3, color: c.tinta),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (_voz.puedeEscuchar) ...[
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _empezar(hablando: true),
+                      style: _relleno(c).copyWith(
+                        padding: const WidgetStatePropertyAll(
+                          EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                      ),
+                      icon: const Icon(Icons.mic_none),
+                      label: const Text('Batallar con la voz'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                escribir,
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// La batalla antes del primer verso.
+  Widget _inicio(Colores c) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_invitacion(), style: titular(c.tinta, 28)),
+        const SizedBox(height: 16),
+        DiceElHost(
+          presentar(
+            mc: widget.perfil.nombre,
+            rival: _rival.nombre,
+            lugar: widget.perfil.lugar,
+            formato: _formato,
+            pasadas: _pasadas,
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Usa audífonos: así el micrófono oye tu voz y no la pista.',
-            style: TextStyle(fontSize: 16, color: c.tinta),
-          ),
-        ] else
-          Text(
-            'Este navegador no entiende la voz. Escribe tu verso, o abre '
-            'Hipbot en Chrome o Safari para hablar.',
-            style: TextStyle(fontSize: 16, color: c.tinta),
-          ),
-        if (_formato == Formato.libre && _consigna.modo == Modo.ninguno) ...[
+        ),
+        if (_fase == Fase.texto &&
+            _formato == Formato.libre &&
+            _consigna.modo == Modo.ninguno) ...[
           const SizedBox(height: 20),
           Text(
-            'O empieza con una de estas:',
+            'Escribe tu verso o empieza con uno de estos:',
             style: TextStyle(fontSize: 16, color: c.tinta),
           ),
           const SizedBox(height: 8),

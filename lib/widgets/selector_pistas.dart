@@ -42,7 +42,8 @@ class SelectorDePistas extends StatefulWidget {
     required this.alAjustar,
     required this.suena,
     required this.alAlternar,
-    required this.alCambiarVelocidad,
+    this.conTornamesa = false,
+    this.alCambiarVelocidad,
     this.elegirArchivo = _elegirArchivo,
   });
 
@@ -57,7 +58,10 @@ class SelectorDePistas extends StatefulWidget {
   final bool suena;
   final VoidCallback alAlternar;
 
-  /// Recibe la pista elegida a otra velocidad. Null si ahora no se puede.
+  /// Muestra la pista en la tornamesa. Solo para quien hace de DJ.
+  final bool conTornamesa;
+
+  /// Recibe la pista elegida a otra velocidad. Solo se usa con la tornamesa.
   final ValueChanged<Pista>? alCambiarVelocidad;
   final Future<(String, Uint8List)?> Function() elegirArchivo;
 
@@ -234,8 +238,35 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
     );
   }
 
-  /// La pista elegida en la tornamesa, con su nombre y cómo oírla.
-  Widget _puesta(Colores c, Pista p) => Center(
+  /// El nombre de la pista elegida y cómo oírla.
+  Widget _nombre(Colores c, Pista p) => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              p.nombre,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: titular(c.tinta, 21),
+            ),
+            Text(_detalle(p), style: TextStyle(fontSize: 15, color: c.apagada)),
+          ],
+        ),
+      ),
+      const SizedBox(width: 12),
+      FilledButton.icon(
+        onPressed: widget.alAlternar,
+        style: botonLleno(c),
+        icon: Icon(widget.suena ? Icons.stop : Icons.play_arrow),
+        label: Text(widget.suena ? 'Parar' : 'Oír'),
+      ),
+    ],
+  );
+
+  /// La pista elegida en la tornamesa.
+  Widget _tornamesa(Colores c, Pista p) => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 330),
       child: Column(
@@ -257,34 +288,7 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
             ),
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.nombre,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: titular(c.tinta, 21),
-                    ),
-                    Text(
-                      _detalle(p),
-                      style: TextStyle(fontSize: 15, color: c.apagada),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              FilledButton.icon(
-                onPressed: widget.alAlternar,
-                style: botonLleno(c),
-                icon: Icon(widget.suena ? Icons.stop : Icons.play_arrow),
-                label: Text(widget.suena ? 'Parar' : 'Oír'),
-              ),
-            ],
-          ),
+          _nombre(c, p),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
@@ -415,7 +419,7 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _puesta(c, _perfil.pista),
+            (widget.conTornamesa ? _tornamesa : _nombre)(c, _perfil.pista),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
