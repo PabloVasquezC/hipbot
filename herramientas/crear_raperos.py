@@ -1,4 +1,5 @@
-"""Hace los retratos en 3D de los rivales, con el fondo transparente.
+"""Hace los retratos en 3D de los rivales, del host, la DJ y los jueces, con el fondo
+transparente.
 
 Son personajes inventados. Las caras salen de mezclar los rasgos del modelo humano
 de MakeHuman (CC0), que viene dentro del paquete anny; lo demás se modela aquí.
@@ -40,10 +41,17 @@ LUCES = {
     "aprende": (0.10, 0.75, 0.68),
     "perfil": (0.30, 0.55, 1),
     "entrena": (0.55, 0.80, 0.06),
+    # Quienes llevan la batalla, con una luz que va bien con la de cualquier rival.
+    "host": (1, 0.55, 0.16),
+    "dj": (0.10, 0.55, 1),
+    "rima": (1, 0.55, 0.16),
+    "ingenio": (1, 0.55, 0.16),
+    "medida": (1, 0.55, 0.16),
 }
 
 
 RIVALES = ("hipbot", "dora", "bruno", "alex", "chispa")
+CON_MICROFONO = (*RIVALES, "host")
 
 
 # Materiales
@@ -1221,6 +1229,238 @@ def chispa(azar):
     cadena(cuerpo, acero, ancho=0.30, eslabon=0.024, largo=0.34, z=-0.46)
 
 
+# Quienes llevan la batalla
+
+
+def audifonos(negro, acero, alto=0.50):
+    for lado in (-1, 1):
+        giro = Matrix.Translation((lado * 0.345, 0.03, 0.17)) @ Matrix.Rotation(
+            lado * math.pi / 2, 4, "Y"
+        )
+        torno(
+            [(0, 0.10), (0.09, 0.10), (0.13, 0.085), (0.15, 0.03), (0.15, -0.02)],
+            negro,
+            giro,
+        )
+        torno([(0.15, 0.0), (0.158, 0.02), (0.158, 0.035), (0.146, 0.045)], acero, giro)
+    arco = [
+        (0.43 * math.cos(a), 0.05, 0.20 + (alto + 0.08) * math.sin(a))
+        for a in np.linspace(0, math.pi, 30)
+    ]
+    tubo(arco, 0.030, negro)
+
+
+def sombrero(color, cinta):
+    """De ala corta, echado un poco hacia atrás."""
+    giro = Matrix.Translation((0, 0.09, 0.44)) @ Matrix.Rotation(-0.16, 4, "X")
+    giro = giro @ Matrix.Diagonal((1, 1.16, 1, 1))
+    fieltro = tela("fieltro", color, 0.3)
+    torno(
+        [
+            (0.41, -0.02),
+            (0.50, -0.015),
+            (0.60, 0.025),
+            (0.61, 0.04),
+            (0.50, 0.01),
+            (0.42, 0.02),
+            (0.405, 0.16),
+            (0.37, 0.30),
+            (0.32, 0.345),
+            (0.20, 0.33),
+            (0, 0.30),
+        ],
+        fieltro,
+        giro,
+        128,
+    )
+    torno(
+        [(0.424, 0.02), (0.428, 0.03), (0.418, 0.105), (0.40, 0.11)],
+        tela("cinta", cinta),
+        giro,
+        128,
+    )
+
+
+def host(azar):
+    chaqueta = tela("chaqueta", (0.20, 0.085, 0.012), 0.3)
+    cuerpo = torso(chaqueta, 0.76, 31, 0.07)
+    cuello(chaqueta, 0.33, 0.13, -0.42, 0.07)
+    piel = material_piel((0.42, 0.22, 0.135), (0.34, 0.03, 0.035), 0.35, 0.42)
+    cara = Cara(
+        piel,
+        (0.07, 0.035, 0.014),
+        origen={"caucasian": 0.6, "african": 0.25, "asian": 0.15},
+        sexo="female",
+        desafio=0.1,
+        rasgos={
+            "head/head-oval": 0.6,
+            "cheek/*cheek-bones-incr": 0.5,
+            "eyes/*eye-scale-incr": 0.35,
+            "chin/chin-width-decr": 0.2,
+            "faceunits/mouthSmileLeft": 0.55,
+            "faceunits/mouthSmileRight": 0.55,
+        },
+    )
+    cara.pestanas(azar, 9, 1.0, 0.0010)
+    cara.cejas(azar, NEGRO, alto=0.078, grosor=0.013, arco=0.032)
+    melena(cara, azar, (0.022, 0.010, 0.006), hasta=-0.66)
+    sombrero((0.10, 0.040, 0.006), (0.012, 0.008, 0.006))
+    oro = material("oro", *ORO)
+    for lado in (-1, 1):
+        aro = [
+            (
+                lado * 0.36 + 0.02 * math.sin(a),
+                -0.10 + 0.03 * math.sin(a),
+                -0.10 + 0.085 * math.cos(a),
+            )
+            for a in np.linspace(0, 2 * math.pi, 40, endpoint=False)
+        ]
+        tubo(aro, 0.011, oro, True)
+    cadena(cuerpo, oro, ancho=0.28, eslabon=0.026, largo=0.30, z=-0.50)
+
+
+def dj(azar):
+    ropa = tela("poleron", (0.012, 0.030, 0.060))
+    cuerpo = torso(ropa, 0.90, 41)
+    cuello(ropa, 0.33, 0.13, -0.36, 0.12)
+    piel = material_piel((0.25, 0.115, 0.062), (0.20, 0.07, 0.055), 0.3, 0.44)
+    cara = Cara(
+        piel,
+        (0.05, 0.022, 0.010),
+        origen={"african": 0.5, "asian": 0.5},
+        sexo="male",
+        desafio=0.15,
+        gordura=0.3,
+        rasgos={
+            "head/head-round": 0.5,
+            "nose/nose-scale-horiz-incr": 0.2,
+            "faceunits/mouthSmileLeft": 0.35,
+            "faceunits/mouthSmileRight": 0.35,
+        },
+    )
+    cara.pestanas(azar)
+    cara.cejas(azar, NEGRO, alto=0.066, grosor=0.017)
+    cara.rapado(azar, lambda p: cuero_cabelludo(p, 0.52, 0.04), NEGRO, 30000, 0.018)
+    cara.rapado(
+        azar,
+        lambda p: p.y < -0.2 and abs(p.x) < 0.075 and -0.24 < p.z < -0.165,
+        NEGRO,
+        2600,
+        0.024,
+    )
+    # Un jockey de visera plana.
+    lona = tela("jockey", (0.012, 0.012, 0.014), 0.2)
+    copa = fundir(
+        [
+            ((0, 0.10, 0.52), (0.47, 0.54, 0.33)),
+            ((0, -0.08, 0.50), (0.41, 0.40, 0.25)),
+        ],
+        lona,
+    )
+    arrugar(copa, 0.010, 0.004, 1.2, 12)
+    visera(lona, 0.53, 0.16, 0.32, -0.30)
+    audifonos(
+        material("negro", (0.008, 0.008, 0.009), 0.2), material("acero", *ACERO), 0.56
+    )
+    cordones(cuerpo, material("acero", *ACERO))
+
+
+def rima(azar):
+    """La jueza de la rima: canosa, de lentes y pañuelo."""
+    abrigo = tela("abrigo", (0.060, 0.010, 0.018))
+    torso(abrigo, 0.76, 51, 0.06)
+    cuello(tela("panuelo", (0.16, 0.10, 0.03), 0.3), 0.29, 0.12, -0.38, 0.09)
+    piel = material_piel((0.47, 0.27, 0.18), (0.30, 0.04, 0.05), 0.4, 0.48)
+    cara = Cara(
+        piel,
+        (0.05, 0.07, 0.08),
+        origen={"caucasian": 0.8, "asian": 0.2},
+        sexo="female",
+        vejez=0.75,
+        desafio=0.3,
+        rasgos={
+            "head/head-oval": 0.5,
+            "cheek/*cheek-bones-incr": 0.5,
+            "nose/nose-hump-incr": 0.3,
+        },
+    )
+    cara.pestanas(azar, 6)
+    cara.cejas(azar, (0.10, 0.095, 0.09), alto=0.074, grosor=0.012, arco=0.03)
+    melena(cara, azar, (0.30, 0.285, 0.27), hasta=-0.30)
+    lentes(None, material("marco", (0.02, 0.005, 0.006), 0.25), z=0.205, y=-0.40)
+    boina = fundir(
+        [
+            ((0.05, 0.12, 0.60), (0.55, 0.56, 0.20)),
+            ((0, 0.06, 0.52), (0.42, 0.48, 0.17)),
+            ((0, -0.18, 0.54), (0.37, 0.26, 0.12)),
+        ],
+        tela("boina", (0.11, 0.010, 0.020), 0.3),
+    )
+    arrugar(boina, 0.03, 0.005, 1.4, 20)
+
+
+def ingenio(azar):
+    """El juez del ingenio: pelo muy corto, chivita y cuello alto."""
+    ropa = tela("cuello", (0.015, 0.05, 0.035))
+    torso(ropa, 0.88, 61, 0.05)
+    cuello(ropa, 0.25, 0.16, -0.38, 0.06)
+    piel = material_piel((0.45, 0.255, 0.155), (0.30, 0.11, 0.09), 0.25, 0.44)
+    cara = Cara(
+        piel,
+        (0.035, 0.016, 0.008),
+        origen={"asian": 0.9, "caucasian": 0.1},
+        sexo="male",
+        desafio=0.25,
+        rasgos={
+            "head/head-rectangular": 0.3,
+            "cheek/*cheek-bones-incr": 0.5,
+            "faceunits/mouthSmileLeft": 0.4,
+        },
+    )
+    cara.pestanas(azar)
+    cara.cejas(azar, NEGRO, alto=0.068, grosor=0.016)
+    cara.rapado(
+        azar, lambda p: cuero_cabelludo(p, 0.47, 0.08), NEGRO, 52000, 0.030, 0.1
+    )
+    cara.rapado(
+        azar,
+        lambda p: p.y < -0.2
+        and abs(p.x) < 0.05
+        and -0.23 < p.z < -0.175,
+        NEGRO,
+        1500,
+        0.020,
+    )
+
+
+def medida(azar):
+    """El juez de la medida: calvo, de barba canosa y cadena de plata."""
+    ropa = tela("camisa", (0.030, 0.028, 0.065))
+    cuerpo = torso(ropa, 1.0, 71, 0.07)
+    cuello(ropa, 0.32, 0.12, -0.42, 0.06)
+    piel = material_piel((0.13, 0.055, 0.030), (0.13, 0.045, 0.038), 0.2, 0.36)
+    cara = Cara(
+        piel,
+        (0.04, 0.016, 0.008),
+        origen={"african": 0.95, "caucasian": 0.05},
+        sexo="male",
+        vejez=0.4,
+        desafio=0.4,
+        gordura=0.3,
+        rasgos={"head/head-square": 0.4, "chin/chin-width-incr": 0.3},
+    )
+    canas = (0.17, 0.16, 0.15)
+    cara.pestanas(azar)
+    cara.cejas(azar, (0.05, 0.045, 0.04), alto=0.066, grosor=0.017)
+
+    def barba(p):
+        boca = abs(p.x) < 0.095 and -0.155 < p.z < -0.075 and p.y < -0.2
+        return -0.32 < p.z < 0.10 * abs(p.x) / 0.3 - 0.05 and p.y < 0.02 and not boca
+
+    cara.rapado(azar, barba, canas, 26000, 0.034)
+    cadena(cuerpo, material("acero", *ACERO), eslabon=0.034, largo=0.40, z=-0.50)
+
+
 # Los objetos de las secciones
 
 
@@ -1459,7 +1699,7 @@ def fotografiar(nombre, salida, rapido, habla=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     escena = bpy.context.scene
     globals()[nombre](random.Random(7))
-    if nombre in RIVALES:
+    if nombre in CON_MICROFONO:
         microfono(
             material("acero", *ACERO), material("mango", (0.012, 0.012, 0.013), 0.38)
         )

@@ -45,9 +45,12 @@ class Entrena extends StatelessWidget {
             dibujo: const _Carriles(),
             nombre: 'Calza la rima',
             texto:
-                'Las terminaciones bajan con la pista. Di una palabra que rime '
-                'justo cuando lleguen a la línea.',
-            record: _mejor([for (final n in Nivel.values) n.marca]),
+                'Los retos bajan con la pista: terminaciones, antítesis, '
+                'esdrújulas… Cúmplelos justo cuando lleguen a la línea.',
+            record: _mejor([
+              for (final n in Nivel.values)
+                for (final p in Practica.values) marcaDeCalza(n, p),
+            ]),
             onTap: onCalza,
           ),
           const SizedBox(height: 12),

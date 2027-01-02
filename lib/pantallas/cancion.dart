@@ -10,6 +10,7 @@ import '../cerebro/estrofa.dart';
 import '../cerebro/fonetica.dart';
 import '../cerebro/puntaje.dart';
 import '../entrena/minuto.dart';
+import '../pantalla_encendida/pantalla_encendida.dart';
 import '../tema.dart';
 import '../widgets/analisis.dart';
 import '../widgets/elegir_audio.dart';
@@ -251,8 +252,14 @@ class _CancionState extends State<Cancion> {
   TextStyle _cuerpo(Colores c) =>
       TextStyle(fontSize: 16, height: 1.45, color: c.tinta);
 
+  // Si el teléfono se bloquea, también deja de escribir la letra.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PantallaEncendida(
+    activa: _momento == _Momento.oyendo && (_suena || !_completa),
+    child: Builder(builder: _pantalla),
+  );
+
+  Widget _pantalla(BuildContext context) {
     final c = Colores.de(context);
     final oyendo = _momento == _Momento.oyendo;
     final eleccion = _momento == _Momento.eleccion;

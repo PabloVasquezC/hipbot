@@ -351,10 +351,6 @@ class Replica {
 
   final versos = <Respuesta>[];
 
-  /// Las primeras líneas del usuario que no pueden cambiar, porque alguna ya
-  /// tiene respuesta.
-  int get fijas => _destinos.isEmpty ? 0 : _destinos.reduce(max) + 1;
-
   /// Si lo que ya se contestó vale también para [lineas].
   bool sirve(List<String> lineas) =>
       versos.length <= lineas.length &&

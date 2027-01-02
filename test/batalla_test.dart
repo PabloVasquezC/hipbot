@@ -4,7 +4,10 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/aprende/lecciones.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
+import 'package:hipbot/cerebro/jurado.dart';
+import 'package:hipbot/evento/evento.dart';
 import 'package:hipbot/main.dart';
+import 'package:hipbot/pantalla_encendida/pantalla_encendida.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
@@ -12,6 +15,7 @@ import 'package:hipbot/voz/voz.dart';
 import 'package:hipbot/widgets/rapero.dart';
 import 'package:hipbot/widgets/consigna.dart';
 import 'package:hipbot/widgets/escenario.dart';
+import 'package:hipbot/widgets/evento.dart';
 import 'package:hipbot/widgets/marcha.dart';
 import 'package:hipbot/widgets/tornamesa.dart';
 import 'package:hipbot/widgets/verso.dart';
@@ -340,10 +344,66 @@ void main() {
       expect(find.text('Se acabó el 4x4'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
 
-      await t.tap(find.text('Otra pasada'));
+      // Los jueces hablan cuando se les pide, para alcanzar a leer al rival.
+      expect(find.byType(VistaDelFallo), findsNothing);
+      await t.tap(find.text('Ver el fallo'));
       await t.pumpAndSettle();
+      for (final j in Juez.values) {
+        expect(find.textContaining(j.nombre), findsOneWidget);
+      }
+      expect(find.text('Otra rima'), findsNothing);
+
+      await t.tap(find.textContaining(RegExp('Otra pasada|Ir a la réplica')));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsNothing);
       expect(find.textContaining('pasada 3 de 3'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('en libre el fallo se pide, y se puede seguir o deshacer', (
+      t,
+    ) async {
+      await abrir(t);
+      await escribir(t, 'traigo una canción');
+      expect(find.text('Terminar y ver el fallo'), findsNothing);
+      await escribir(t, 'vengo de abajo');
+      await t.tap(find.text('Terminar y ver el fallo'));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+
+      await t.tap(find.text('Nueva batalla'));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+      await t.tap(find.text('Deshacer'));
+      await t.pumpAndSettle();
+      expect(find.byType(VistaDelFallo), findsOneWidget);
+
+      await t.tap(
+        find.textContaining(RegExp('Seguir batallando|Ir a la réplica')),
+      );
+      await t.pumpAndSettle();
+      await escribir(t, 'otro verso más');
+      expect(find.byType(VistaDelFallo), findsNothing);
+      expect(perfil.versos, 3);
+    });
+
+    testWidgets('el lugar se elige, lo dice la host y queda guardado', (
+      t,
+    ) async {
+      await abrir(t);
+      expect(find.textContaining('en el club'), findsOneWidget);
+      await tocar(t, 'La azotea');
+      await t.pumpAndSettle();
+      expect(find.textContaining('en la azotea'), findsOneWidget);
+      expect(
+        t.widget<Escenario>(find.byType(Escenario).first).lugar,
+        Lugar.azotea.imagen,
+      );
+      String? datos;
+      Perfil(guardar: (d) async => datos = d).lugar = perfil.lugar;
+      expect(Perfil(datos: datos).lugar, Lugar.azotea);
     });
 
     testWidgets('un 8x8 hablado termina solo', (t) async {
@@ -359,7 +419,10 @@ void main() {
       voz.verso!.complete('$cuarteta\n$cuarteta');
       voz.verso = null;
       await t.pumpAndSettle(const Duration(milliseconds: 600));
-      expect(voz.dichos, hasLength(8));
+      // Los ocho versos del rival, y la host con el resultado.
+      expect(voz.dichos, hasLength(9));
+      expect(voz.dichos.last, contains('!'));
+      expect(find.byType(VistaDelFallo), findsOneWidget);
       expect(voz.verso, isNull);
       expect(voz.pista, isNull);
       expect(find.text('Se acabó el 8x8'), findsOneWidget);
@@ -455,6 +518,45 @@ void main() {
       await t.pumpAndSettle();
     });
 
+    testWidgets('si el usuario entra tarde, espera su última rima', (t) async {
+      await abrir(t);
+      await tocar(t, '4x4');
+      await t.pumpAndSettle();
+      await tocar(t, 'Batallar con la voz');
+      await t.pump();
+      const compas = Duration(microseconds: 60000000 * 4 ~/ 90);
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pump(compas);
+      // Empieza medio compás después.
+      await t.pump(compas ~/ 2);
+      var oido = '';
+      for (final linea in cuarteta.split('\n')) {
+        final ps = linea.split(' ');
+        for (final p in ps) {
+          await t.pump(compas * (0.8 / ps.length));
+          oido = '$oido $p'.trim();
+          voz.alOir!(oido);
+        }
+        // A los cuatro compases y medio todavía lo escucha.
+        expect(voz.cortes, 0);
+        await t.pump(compas * 0.2);
+      }
+      for (var i = 0; i < 10; i++) {
+        await t.pump(compas ~/ 20);
+      }
+      expect(voz.cortes, 1);
+      // El rival entró al comienzo de un compás, el quinto.
+      expect(voz.faltan, inInclusiveRange(0, 0.3 * 8 / 3));
+      voz.verso!.complete(oido);
+      voz.verso = null;
+      await t.pump();
+      await t.pump();
+      expect(versos(t).take(4), cuarteta.split('\n'));
+      expect(voz.dichos, hasLength(4));
+      await t.tap(find.text('Terminar'));
+      await t.pumpAndSettle();
+    });
+
     testWidgets('terminar durante la cuenta apaga el micrófono', (t) async {
       await abrir(t);
       await tocar(t, 'Batallar con la voz');
@@ -543,9 +645,15 @@ void main() {
     });
 
     testWidgets('cambiar de módulo la detiene', (t) async {
+      final pantalla = <bool>[];
+      final original = PantallaEncendida.encender;
+      PantallaEncendida.encender = (si) async => pantalla.add(si);
+      addTearDown(() => PantallaEncendida.encender = original);
       await empezar(t);
+      expect(pantalla, [true]);
       await t.tap(find.text('Aprende'));
       await t.pumpAndSettle();
+      expect(pantalla, [true, false]);
       expect(voz.pista, isNull);
       expect(voz.verso, isNull);
     });
@@ -819,6 +927,11 @@ void main() {
     expect(sinCuenta('tiempo soy el rey'), 'soy el rey');
     expect(sinCuenta('3 2 1 tiempo soy el rey'), 'soy el rey');
     expect(sinCuenta('uno tiempo'), '');
+    // Al final también puede oír cómo entra el rival, y entenderlo a medias.
+    const rival = 'mi flow te deja en la ruina';
+    expect(sinRival('soy el rey mi flou te', rival), 'soy el rey');
+    expect(sinRival('soy el rey', rival), 'soy el rey');
+    expect(sinRival('', rival), '');
     expect(sinCuenta('uno de los dos cae'), 'uno de los dos cae');
     // Lo que ya se había oído al empezar el turno no es del usuario.
     expect(

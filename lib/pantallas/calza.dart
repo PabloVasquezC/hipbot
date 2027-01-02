@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/fonetica.dart';
 import '../entrena/calza.dart';
+import '../entrena/retos.dart';
 import '../entrena/sesion.dart';
 import '../tema.dart';
 import '../widgets/carriles.dart';
@@ -28,7 +29,13 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
   final _foco = FocusNode();
   var _nivel = Nivel.facil;
   late JuegoDeCalzar _juego;
+  var _practica = Practica.todo;
   var _record = false;
+
+  /// Lo que demora este micrófono, según la partida anterior.
+  static double? _demora;
+
+  String get _marca => marcaDeCalza(_nivel, _practica);
 
   @override
   void dispose() {
@@ -45,6 +52,8 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
     final pista = widget.perfil.pista;
     _juego = JuegoDeCalzar(
       _nivel,
+      practica: _practica,
+      demora: _demora,
       segundosPorCompas: pista.compas,
       tildar: widget.cerebro.tildar,
       hablando: hablando,
@@ -69,10 +78,11 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
 
   @override
   void alTerminar() {
+    if (hablando && _juego.calzadas > 2) _demora = _juego.demora;
     _juego.pasar(double.infinity);
     mostrarResultado();
     if (crisis) return;
-    _record = widget.perfil.anotarMarca(_nivel.marca, _juego.puntos);
+    _record = widget.perfil.anotarMarca(_marca, _juego.puntos);
   }
 
   void _escribir(String texto) {
@@ -84,8 +94,9 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
   @override
   List<Widget> presentar(Colores c) => [
     Text(
-      'Cada ficha trae una terminación. Cuando toque la línea, di una palabra '
-      'que termine así: con «-ado» sirve «cansado». El color es su vocal.',
+      'Cada ficha trae un reto, y se cumple cuando toca la línea. Con «-ado» '
+      'sirve «cansado», y su color es la vocal. Las barras que cruzan la pista '
+      'piden un recurso: «Lo opuesto de noche» se cumple con «día».',
       style: cuerpo(c),
     ),
     const SizedBox(height: 16),
@@ -100,22 +111,47 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
       child: Text(switch (_nivel) {
         Nivel.facil =>
           'Una ficha cada dos compases, con terminaciones comunes.',
-        Nivel.medio => 'Una ficha por compás.',
+        Nivel.medio => 'Una ficha por compás y más recursos.',
         Nivel.dificil =>
-          'Dos fichas por compás, con esdrújulas. Cada terminación se repite '
-              'cuatro veces.',
+          'Dos fichas por compás, con terminaciones esdrújulas y anagramas.',
       }, style: cuerpo(c)),
     ),
+    Opciones(
+      titulo: 'Qué practicas',
+      opciones: {for (final p in Practica.values) p: p.nombre},
+      elegida: _practica,
+      alElegir: (p) => setState(() => _practica = p),
+    ),
     ...preparativos(c),
+    if (_practica != Practica.terminaciones) ...[
+      const Subtitulo('Los recursos de este nivel'),
+      for (final familia in recursosDelJuego[_nivel]!)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '${familia.first.nombre}. ',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                TextSpan(text: familia.first.explicacion),
+              ],
+            ),
+            style: cuerpo(c),
+          ),
+        ),
+    ],
     const Subtitulo('Cómo se gana'),
     for (final regla in const [
-      'Si suena todo igual desde el golpe de voz, son 3 puntos. Si solo '
-          'calzan las vocales, 2.',
-      'Decirla justo a tiempo suma 1 más.',
-      'Con 5 seguidas los puntos valen doble, y con 10, triple.',
+      'Una rima completa vale $puntosPorRima puntos. Si solo calzan las vocales, '
+          '$puntosPorCasi.',
+      'Un recurso vale $puntosPorRecurso.',
+      'Cumplirlo justo a tiempo suma $puntosATiempo más.',
+      'Con 5 seguidos los puntos valen doble, y con 10, triple.',
       'Repetir una palabra no cuenta.',
-      'El micrófono demora en entregar cada palabra. El juego mide esa demora '
-          'y la descuenta.',
+      'El micrófono demora en entregar cada palabra. Mientras llega, la ficha '
+          'se queda esperando en la línea, y esa demora no te quita puntos.',
     ])
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -131,13 +167,15 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
       if (ultima == null || n.resuelta! >= ultima.resuelta!) ultima = n;
     }
     if (ultima == null) return ('', c.tinta);
-    if (ultima.perdida) return ('Se fue', c.apagada);
-    final color = Colores.timbres[ultima.terminacion.timbre]!;
-    return switch ((ultima.tipo, ultima.aTiempo)) {
-      (TipoRima.consonante, true) => ('¡Clavada!', color),
-      (TipoRima.consonante, false) => ('Calzó', color),
-      (_, true) => ('Casi igual, a tiempo', color),
-      (_, false) => ('Casi igual', color),
+    if (ultima.perdida) {
+      return ('Era «${ultima.reto.ejemplos.first}»', c.apagada);
+    }
+    final color = colorDeReto(ultima.reto, c.acento);
+    return switch ((ultima.reto, ultima.calce!.pleno, ultima.aTiempo)) {
+      (Recurso(:final nombre), _, _) => ('¡$nombre!', color),
+      (_, true, true) => ('¡Clavada!', color),
+      (_, true, false) => ('Calzó', color),
+      (_, false, _) => ('Casi igual', color),
     };
   }
 
@@ -161,12 +199,9 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
               Expanded(
                 child: Semantics(
                   liveRegion: true,
-                  child: Text(
-                    juicio,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: titular(color, 26),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(juicio, style: titular(color, 26)),
                   ),
                 ),
               ),
@@ -198,7 +233,7 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
                 child: Semantics(
                   label: switch (_juego.siguiente) {
                     null => 'No quedan fichas',
-                    final n => 'Viene -${n.terminacion.texto}',
+                    final n => 'Viene ${n.reto.texto}',
                   },
                   liveRegion: true,
                   child: Carriles(_juego, s.van),
@@ -275,10 +310,11 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
   @override
   List<Widget> resultado(Colores c) {
     final j = _juego, puntos = j.puntos;
-    final grupos = <List<Nota>>[
-      for (var i = 0; i < j.notas.length; i += j.nivel.grupo)
-        j.notas.sublist(i, i + j.nivel.grupo),
-    ];
+    // Las que piden lo mismo van juntas.
+    final grupos = <Reto, List<Nota>>{};
+    for (final n in j.notas) {
+      (grupos[n.reto] ??= []).add(n);
+    }
     return [
       const SizedBox(height: 8),
       Center(child: Estrellas(j.estrellas, tamano: 48)),
@@ -294,65 +330,53 @@ class _CalzaState extends EstadoDeEntrenamiento<Calza> {
       Text(
         _record
             ? 'Es tu nuevo récord en ${_nivel.nombre}.'
-            : 'Tu récord en ${_nivel.nombre} es ${widget.perfil.marca(_nivel.marca)}.',
+            : 'Tu récord en ${_nivel.nombre} es ${widget.perfil.marca(_marca)}.',
         textAlign: TextAlign.center,
         style: cuerpo(c),
       ),
       const SizedBox(height: 16),
       Text(
-        'Calzaste ${j.calzadas} de ${j.notas.length}, ${j.aTiempo} justo a '
+        'Cumpliste ${j.calzadas} de ${j.notas.length}, ${j.aTiempo} justo a '
         'tiempo. Tu mejor racha fue de ${j.mejorRacha}.',
         textAlign: TextAlign.center,
         style: cuerpo(c),
       ),
       const SizedBox(height: 20),
       ...botonesDelFinal(c, 'Jugar otra vez'),
-      const Subtitulo('Tus rimas'),
+      const Subtitulo('Reto por reto'),
       Tarjeta(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
-          children: [for (final g in grupos) _fila(c, g)],
+          children: [for (final g in grupos.values) _fila(c, g)],
         ),
       ),
     ];
   }
 
-  /// Una terminación, lo que se dijo y, si faltó alguna, qué podía ser.
+  /// Un reto, lo que se dijo y, si faltó, qué podía ser.
   Widget _fila(Colores c, List<Nota> grupo) {
-    final t = grupo.first.terminacion;
-    final dichas = [for (final n in grupo) ?n.palabra];
+    final reto = grupo.first.reto;
+    final dichas = [for (final n in grupo) ?n.calce?.dicho];
     final faltan = grupo.length - dichas.length;
-    final ideas = t.ejemplos.where((e) => !dichas.contains(e)).take(2);
+    final ideas = reto.ejemplos.where((e) => !dichas.contains(e)).take(2);
     return MergeSemantics(
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
         children: [
-          SizedBox(
-            width: 84,
-            child: Text(
-              '-${t.texto}',
-              style: titular(Colores.timbres[t.timbre]!, 24),
+          Text(reto.texto, style: titular(colorDeReto(reto, c.acento), 24)),
+          if (dichas.isNotEmpty)
+            Text(
+              dichas.join(', '),
+              style: cuerpo(c).copyWith(fontWeight: FontWeight.w600),
             ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (dichas.isNotEmpty)
-                  Text(
-                    dichas.join(', '),
-                    style: cuerpo(c).copyWith(fontWeight: FontWeight.w600),
-                  ),
-                if (faltan > 0)
-                  Text(
-                    '${faltan == 1 ? 'Faltó 1' : 'Faltaron $faltan'}. Podía ser '
-                    '«${ideas.join('» o «')}».',
-                    style: cuerpo(c).copyWith(color: c.apagada),
-                  ),
-              ],
+          if (faltan > 0)
+            Text(
+              '${faltan == 1 ? 'Faltó 1' : 'Faltaron $faltan'}.'
+              '${ideas.isEmpty ? '' : ' Podía ser «${ideas.join('» o «')}».'}',
+              style: cuerpo(c).copyWith(color: c.apagada),
             ),
-          ),
         ],
       ),
     );

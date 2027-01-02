@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hipbot/cancion/letra.dart';
 import 'package:hipbot/cancion/transcriptor.dart';
 import 'package:hipbot/cerebro/cerebro.dart';
+import 'package:hipbot/pantalla_encendida/pantalla_encendida.dart';
 import 'package:hipbot/pantallas/cancion.dart';
 import 'package:hipbot/tema.dart';
 import 'package:hipbot/widgets/verso.dart';
@@ -122,9 +123,15 @@ void main() {
     testWidgets('la letra aparece al sonar, espera si falta y da puntaje', (
       tester,
     ) async {
+      final pantalla = <bool>[];
+      final original = PantallaEncendida.encender;
+      PantallaEncendida.encender = (si) async => pantalla.add(si);
+      addTearDown(() => PantallaEncendida.encender = original);
       await abrir(tester);
+      expect(pantalla, isEmpty);
       await elegir(tester);
       expect(find.text('Mi tema'), findsOneWidget);
+      expect(pantalla, [true]);
       t.avisos.add(const Bajando(0.5));
       await tester.pump();
       await tester.pump();
@@ -157,6 +164,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
       expect(find.text('4 de 4'), findsOneWidget);
+      expect(pantalla, [true, false]);
       expect(visible(tester), versos.join(' '));
 
       await tester.ensureVisible(find.text('Corregir la letra'));

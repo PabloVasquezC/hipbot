@@ -7,7 +7,9 @@ import 'package:hipbot/cerebro/fonetica.dart';
 import 'package:hipbot/entrena/calza.dart';
 import 'package:hipbot/entrena/marcas.dart';
 import 'package:hipbot/entrena/minuto.dart';
+import 'package:hipbot/entrena/retos.dart';
 import 'package:hipbot/main.dart';
+import 'package:hipbot/pantalla_encendida/pantalla_encendida.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/voz.dart';
@@ -21,36 +23,76 @@ void main() {
   final lexico = File('assets/lexico.json').readAsStringSync();
   final cerebro = Cerebro(lexico);
 
-  group('terminaciones', () {
-    test('cada ejemplo cumple la suya y alcanzan para todo el nivel', () {
+  /// Cómo juzga [reto] lo que se dice, palabra por palabra.
+  Calce? juzgar(Reto reto, String dicho) {
+    final ps = palabras(dicho).map(cerebro.tildar).toList();
+    Calce? calce;
+    for (var i = 0; i < ps.length; i++) {
+      calce ??= reto.juzgar(ps, i);
+    }
+    return calce;
+  }
+
+  group('los retos', () {
+    test('cada ejemplo cumple el suyo y alcanzan para todo el nivel', () {
       for (final MapEntry(key: nivel, value: lista) in terminaciones.entries) {
-        expect(lista.length, greaterThanOrEqualTo(nivel.notas / nivel.grupo));
+        expect(lista.length, greaterThanOrEqualTo(nivel.grupos));
         for (final t in lista) {
+          expect(t.ejemplos.length, greaterThanOrEqualTo(2));
           for (final e in t.ejemplos) {
             expect(cerebro.tildar(e), e);
-            expect(t.calza(e), TipoRima.consonante, reason: '$e en ${t.texto}');
-            expect(sinMarcas(e), endsWith(sinMarcas(t.texto)));
+            expect(juzgar(t, e)?.pleno, isTrue, reason: '$e en ${t.texto}');
+            expect(sinMarcas(e), endsWith(sinMarcas(t.cola)));
           }
+        }
+      }
+      for (final r in recursosDelJuego.values.expand(
+        (f) => f.expand((r) => r),
+      )) {
+        for (final e in r.ejemplos) {
+          expect(juzgar(r, e)?.pleno, isTrue, reason: '$e en ${r.texto}');
         }
       }
     });
 
     test('pide el golpe de voz en su lugar y una palabra de verdad', () {
       final on = Terminacion('ón', 'canción corazón');
-      expect(on.calza('con'), isNull);
-      expect(on.calza('ón'), isNull);
-      expect(on.calza('amor'), TipoRima.asonante);
+      expect(juzgar(on, 'con'), isNull);
+      expect(juzgar(on, 'ón'), isNull);
+      expect(juzgar(on, 'amor')?.pleno, isFalse);
       final ado = Terminacion('ado', 'cansado');
-      expect(ado.calza('mano'), TipoRima.asonante);
-      expect(ado.calza('rápido'), isNull);
+      expect(juzgar(ado, 'mano')?.pleno, isFalse);
+      expect(juzgar(ado, 'rápido'), isNull);
       // Las vocales calzan, el acento no.
-      expect(ado.calza('clásico'), isNull);
+      expect(juzgar(ado, 'clásico'), isNull);
+    });
+
+    test('los recursos no se cumplen con cualquier cosa', () {
+      expect(juzgar(Antitesis('noche', 'día'), 'tarde'), isNull);
+      expect(juzgar(Esdrujula(), 'canción'), isNull);
+      expect(juzgar(Anagrama('roma', 'amor ramo'), 'roma'), isNull);
+      expect(juzgar(Medida(4, 'caminante'), 'camino'), isNull);
+
+      final erre = Aliteracion('R', 'rima rota');
+      expect(juzgar(erre, 'rima'), isNull);
+      expect(juzgar(erre, 'rima rima'), isNull);
+      expect(juzgar(erre, 'rima lenta rota'), isNull);
+      expect(juzgar(erre, 'la rima de la rabia')?.dicho, 'rima rabia');
+
+      expect(juzgar(Simil(), 'como'), isNull);
+      expect(juzgar(Simil(), 'como el'), isNull);
+      expect(juzgar(Simil(), 'corro como el viento')?.dicho, 'como el viento');
+      expect(juzgar(Simil(), 'corro como loco y salto')?.dicho, 'como loco');
     });
   });
 
   group('el juego', () {
-    JuegoDeCalzar crear({bool hablando = false}) => JuegoDeCalzar(
+    JuegoDeCalzar crear({
+      bool hablando = false,
+      Practica practica = Practica.terminaciones,
+    }) => JuegoDeCalzar(
       Nivel.medio,
+      practica: practica,
       segundosPorCompas: 2.5,
       tildar: cerebro.tildar,
       hablando: hablando,
@@ -61,7 +103,7 @@ void main() {
     void jugar(JuegoDeCalzar j, int cuantas, double tarde) {
       final dichas = <String>[], llegadas = <double>[];
       for (final (i, n) in j.notas.take(cuantas).indexed) {
-        dichas.add(n.terminacion.ejemplos[i % 2]);
+        dichas.add(n.reto.ejemplos[i % 2]);
         llegadas.add(n.compas + tarde / 2.5);
         j
           ..pasar(llegadas.last)
@@ -72,25 +114,63 @@ void main() {
     test('calzar todo a tiempo da todas las estrellas y multiplica', () {
       final j = crear();
       jugar(j, j.notas.length, 0);
-      expect(j.calzadas, 20);
-      expect(j.aTiempo, 20);
+      expect(j.calzadas, 16);
+      expect(j.aTiempo, 16);
       expect(j.estrellas, 3);
-      // 4 simples, 5 dobles y 11 triples, de 4 puntos.
-      expect(j.puntos, 4 * (4 + 10 + 33));
+      // 4 simples, 5 dobles y 7 triples, de 4 puntos.
+      expect(j.puntos, 4 * (4 + 10 + 21));
+    });
+
+    test('de todo mezcla rimas y recursos en todos los niveles', () {
+      for (final nivel in Nivel.values) {
+        for (final practica in Practica.values) {
+          for (var semilla = 0; semilla < 20; semilla++) {
+            final j = JuegoDeCalzar(
+              nivel,
+              practica: practica,
+              segundosPorCompas: 2.5,
+              tildar: cerebro.tildar,
+              hablando: false,
+              azar: Random(semilla),
+            );
+            final recursos = j.notas.where((n) => n.reto is Recurso).length;
+            expect(recursos > 0, practica != Practica.terminaciones);
+            expect(recursos < j.notas.length, practica != Practica.recursos);
+            // Siempre en orden y en el segundo o cuarto golpe.
+            for (var i = 0; i < j.notas.length; i++) {
+              expect(j.notas[i].compas * 2 % 1, 0.5);
+              if (i > 0) {
+                expect(j.notas[i].compas, greaterThan(j.notas[i - 1].compas));
+              }
+            }
+          }
+        }
+      }
+    });
+
+    test('un recurso se cumple con varias palabras y vale más', () {
+      final j = crear(practica: Practica.recursos);
+      final n = j.notas.firstWhere((n) => n.reto is Aliteracion);
+      final dichas = n.reto.ejemplos.first.split(' ');
+      j
+        ..pasar(n.compas - 0.1)
+        ..oir(dichas, [for (final _ in dichas) n.compas]);
+      expect(n.calzada, isTrue);
+      expect(n.puntos, puntosPorRecurso + puntosATiempo);
     });
 
     test('hablando descuenta la demora del micrófono', () {
       final j = crear(hablando: true);
-      jugar(j, 20, 1);
-      expect(j.calzadas, 20);
+      jugar(j, 16, 1);
+      expect(j.calzadas, 16);
       // La primera todavía no sabe cuánto demora.
-      expect(j.aTiempo, 19);
+      expect(j.aTiempo, 15);
     });
 
     test('no vale repetir, y lo que pasa corta la racha', () {
       final j = crear();
       final [a, b, ...] = j.notas;
-      final palabra = a.terminacion.ejemplos.first;
+      final palabra = a.reto.ejemplos.first;
       j.oir([palabra], [a.compas]);
       // El reconocimiento repite lo anterior en cada entrega.
       j.oir([palabra, palabra], [a.compas, b.compas]);
@@ -105,7 +185,7 @@ void main() {
     test('una palabra lejos de su ficha no cuenta', () {
       final j = crear();
       final n = j.notas[4];
-      j.oir([n.terminacion.ejemplos.first], [n.compas - 1.5]);
+      j.oir([n.reto.ejemplos.first], [n.compas - 1.5]);
       expect(j.calzadas, 0);
     });
   });
@@ -197,6 +277,8 @@ void main() {
       addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
       await t.pumpWidget(HipbotApp(cerebro: cerebro, perfil: perfil, voz: voz));
       await t.tap(find.text('Entrena'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text(modo));
       await t.pumpAndSettle();
       await t.tap(find.text(modo));
       await t.pumpAndSettle();
@@ -299,26 +381,50 @@ void main() {
       // Las fichas de Fácil tocan la línea cada dos compases, desde el 2,75.
       await correr(t, compas * 3.75);
       for (var i = 0; i < 12; i++) {
-        final ficha = find.bySemanticsLabel(RegExp('^Viene -'));
+        final ficha = find.bySemanticsLabel(RegExp('^Viene '));
         final pide = t
             .getSemantics(ficha)
             .label
             .split('\n')
             .first
-            .replaceFirst('Viene -', '');
-        final terminacion = terminaciones[Nivel.facil]!.firstWhere(
-          (e) => e.texto == pide,
-        );
-        final palabra = terminacion.ejemplos.firstWhere(usadas.add);
+            .replaceFirst('Viene ', '');
+        final reto = [
+          ...terminaciones[Nivel.facil]!,
+          for (final f in recursosDelJuego[Nivel.facil]!) ...f,
+        ].firstWhere((e) => e.texto == pide);
+        final palabra = reto.ejemplos.firstWhere(usadas.add);
         await t.enterText(find.byType(TextField), palabra);
         await t.testTextInput.receiveAction(TextInputAction.send);
         await correr(t, compas * 2);
       }
       await t.pumpAndSettle();
       expect(t.widget<Estrellas>(find.byType(Estrellas)).ganadas, 3);
-      expect(find.textContaining('Calzaste 12 de 12'), findsOneWidget);
-      expect(perfil.marca(Nivel.facil.marca), greaterThan(12 * 3));
+      expect(find.textContaining('Cumpliste 12 de 12'), findsOneWidget);
+      expect(
+        perfil.marca(marcaDeCalza(Nivel.facil, Practica.todo)),
+        greaterThan(12 * 3),
+      );
       expect(voz.verso, isNull);
+    });
+
+    testWidgets('la pantalla no se apaga mientras se rapea', (t) async {
+      final pedidos = <bool>[];
+      final original = PantallaEncendida.encender;
+      PantallaEncendida.encender = (si) async => pedidos.add(si);
+      addTearDown(() => PantallaEncendida.encender = original);
+      await abrir(t, 'Minuto libre');
+      await tocar(t, '30 s');
+      expect(pedidos, isEmpty);
+      await tocar(t, 'Empezar');
+      expect(pedidos, [true]);
+      await correr(t, 25);
+      expect(pedidos, [true]);
+      while (voz.cortes == 0) {
+        await correr(t, 0.1);
+      }
+      voz.verso!.complete('soy el rey de la calle cuido cada detalle');
+      await t.pumpAndSettle();
+      expect(pedidos, [true, false]);
     });
 
     testWidgets('salir a mitad de la pista la apaga', (t) async {
