@@ -18,6 +18,8 @@ extension type _Reproductor._(JSObject _) implements JSObject {
   external void pauseVideo();
   external void seekTo(double segundo, bool cargar);
   external void setVolume(int volumen);
+  external void setPlaybackRate(double velocidad);
+  external double getPlaybackRate();
   external double getCurrentTime();
   external double getDuration();
   external int getPlayerState();
@@ -118,6 +120,13 @@ class VideoDeYoutube {
 
   /// El segundo del video que se oye.
   double get avance => _reproductor!.getCurrentTime();
+
+  /// YouTube decide si cambia la velocidad: hay que preguntarle después.
+  double get velocidad => _reproductor!.getPlaybackRate();
+  set velocidad(double valor) {
+    if (_responde) _reproductor!.setPlaybackRate(valor);
+  }
+
   double get dura => _reproductor!.getDuration();
 
   String? get titulo {

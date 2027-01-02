@@ -11,6 +11,7 @@ import '../voz/voz.dart';
 import '../widgets/opciones.dart';
 import '../widgets/pagina.dart';
 import '../widgets/selector_pistas.dart';
+import '../widgets/tornamesa.dart';
 
 /// En qué va un entrenamiento.
 enum Momento { presentacion, rapeando, resultado }
@@ -144,6 +145,10 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
       voz: widget.voz,
       suena: _probando,
       alAlternar: _alternarPrueba,
+      alCambiarVelocidad: (pista) {
+        setState(() => widget.perfil.pista = pista);
+        if (_probando) unawaited(widget.voz.sonarPista(pista));
+      },
       alElegir: (pista) {
         setState(() {
           widget.perfil.pista = pista;
@@ -286,7 +291,17 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
             ),
             if (_video case final video?)
               if (momento != Momento.resultado)
-                SizedBox(height: 202, child: video),
+                Caratula(
+                  pista: widget.perfil.pista,
+                  suena: rapeando || _probando,
+                  conVinilo: rapeando,
+                  video: video,
+                  alAgarrar: widget.voz.puedeScratchear
+                      ? widget.voz.agarrar
+                      : null,
+                  alGirar: widget.voz.girar,
+                  alSoltar: widget.voz.soltar,
+                ),
           ],
         ),
       ),

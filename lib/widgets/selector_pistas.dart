@@ -26,6 +26,7 @@ class SelectorDePistas extends StatefulWidget {
     required this.alAjustar,
     required this.suena,
     required this.alAlternar,
+    required this.alCambiarVelocidad,
     this.elegirArchivo = elegirAudio,
   });
 
@@ -39,6 +40,9 @@ class SelectorDePistas extends StatefulWidget {
   /// Si la pista elegida está sonando, y cómo ponerla o pararla.
   final bool suena;
   final VoidCallback alAlternar;
+
+  /// Recibe la pista elegida a otra velocidad. Null si ahora no se puede.
+  final ValueChanged<Pista>? alCambiarVelocidad;
   final Future<(String, Uint8List)?> Function() elegirArchivo;
 
   @override
@@ -143,6 +147,8 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
     bool nueva = false,
     bool seguro = true,
   }) async {
+    // Se ajusta la grabación como es.
+    pista = pista.aVelocidad(1);
     widget.alAjustar(true);
     final acento = Colores.de(context).acento;
     final ajuste = await Navigator.of(context).push(
@@ -219,11 +225,19 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
       child: Column(
         children: [
           GestureDetector(
-            onTap: widget.alAlternar,
+            // Sonando, tocar el vinilo es agarrarlo.
+            onTap: widget.suena ? null : widget.alAlternar,
             excludeFromSemantics: true,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: Tornamesa(pista: p, suena: widget.suena),
+            child: Tornamesa(
+              pista: p,
+              suena: widget.suena,
+              alAgarrar: widget.voz.puedeScratchear ? widget.voz.agarrar : null,
+              alGirar: widget.voz.girar,
+              alSoltar: widget.voz.soltar,
+              alCambiarVelocidad: switch (widget.alCambiarVelocidad) {
+                null => null,
+                final cambiar => (v) => cambiar(p.aVelocidad(v)),
+              },
             ),
           ),
           const SizedBox(height: 10),
@@ -255,13 +269,44 @@ class _SelectorDePistasState extends State<SelectorDePistas> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _ayuda(p),
+              style: TextStyle(fontSize: 14, height: 1.35, color: c.apagada),
+            ),
+          ),
+          if (p.velocidad != 1)
+            if (widget.alCambiarVelocidad case final cambiar?)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => cambiar(p.aVelocidad(1)),
+                  style: botonTexto(c),
+                  child: const Text('Volver a la velocidad normal'),
+                ),
+              ),
         ],
       ),
     ),
   );
 
+  /// Qué se puede hacer con las manos.
+  String _ayuda(Pista p) {
+    if (!widget.voz.puedeScratchear) {
+      return 'Mueve la perilla para cambiar la velocidad.';
+    }
+    if (p.youtube == null) {
+      return 'Mueve la perilla para cambiar la velocidad. Mientras suena, '
+          'arrastra el vinilo para scratchear.';
+    }
+    return 'YouTube solo deja tres velocidades y no deja tocar su audio: al '
+        'arrastrar el vinilo scratcheas una voz de Hipbot sobre el video.';
+  }
+
   static String _detalle(Pista p) {
-    final tempo = '${p.bpm.round()} golpes por minuto';
+    final tempo = '${p.tempo.round()} golpes por minuto';
     return p.youtube == null ? tempo : 'YouTube, $tempo';
   }
 
