@@ -226,6 +226,18 @@ void main() {
     expect(Perfil(datos: datos).pistas, isEmpty);
   });
 
+  test('a otra velocidad cambia el compás, no la grabación', () {
+    const mia = Pista.propia(id: 'a', nombre: 'A', bpm: 100, primerGolpe: 0.5);
+    final rapida = mia.aVelocidad(1.25);
+    expect(rapida.tempo, 125);
+    expect(rapida.compas, closeTo(mia.compas / 1.25, 1e-9));
+    expect(rapida.bucle(60), mia.bucle(60));
+    expect(rapida, isNot(mia));
+    expect(rapida.aVelocidad(1), mia);
+    expect(Pista.leer(rapida.anotar()), mia);
+    expect(Pista.viejaEscuela.aVelocidad(1.1).archivo, contains('vieja_'));
+  });
+
   test('un video no queda puesto al volver, pero sí guardado', () {
     String? datos;
     const video = Pista.propia(

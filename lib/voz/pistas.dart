@@ -7,12 +7,17 @@ import 'package:flutter/foundation.dart';
 @immutable
 class Pista {
   /// Una pista de la app. Empieza justo en el primer golpe de un compás.
-  const Pista._(this.id, this.nombre, this.bpm, this.swing)
-    : primerGolpe = 0,
-      fin = null,
-      nivel = 1,
-      youtube = null,
-      propia = false;
+  const Pista._(
+    this.id,
+    this.nombre,
+    this.bpm,
+    this.swing, [
+    this.velocidad = 1,
+  ]) : primerGolpe = 0,
+       fin = null,
+       nivel = 1,
+       youtube = null,
+       propia = false;
 
   /// Una pista del usuario: un archivo suyo o, con [youtube], un video.
   const Pista.propia({
@@ -23,6 +28,7 @@ class Pista {
     this.fin,
     this.nivel = 1,
     this.youtube,
+    this.velocidad = 1,
   }) : swing = 0,
        propia = true;
 
@@ -43,7 +49,12 @@ class Pista {
 
   final String id;
   final String nombre;
+
+  /// El tempo de la grabación. El que se oye es [tempo].
   final double bpm;
+
+  /// A cuántas veces su velocidad suena. No se guarda: cada vez parte en 1.
+  final double velocidad;
 
   /// Cuánto se atrasan las semicorcheas débiles, en semicorcheas.
   final double swing;
@@ -64,10 +75,13 @@ class Pista {
 
   /// Su ruta dentro de assets, si es de la app.
   String get archivo =>
-      'pistas/${this == viejaEscuela ? 'vieja_escuela' : id}.flac';
+      'pistas/${id == viejaEscuela.id ? 'vieja_escuela' : id}.flac';
 
-  /// Lo que dura una semicorchea, en segundos.
-  double get semicorchea => 15 / bpm;
+  /// Los golpes por minuto que se oyen.
+  double get tempo => bpm * velocidad;
+
+  /// Lo que dura una semicorchea al oírla, en segundos.
+  double get semicorchea => 15 / tempo;
   double get compas => 16 * semicorchea;
 
   /// El segundo del compás en que suena una semicorchea.
@@ -75,8 +89,9 @@ class Pista {
       (lugar + (lugar % 2 == 1 ? swing : 0)) * semicorchea;
 
   /// Dónde se repite una grabación que dura [largo] segundos: compases enteros,
-  /// para que la vuelta no pierda el ritmo.
+  /// para que la vuelta no pierda el ritmo. En segundos de la grabación.
   (double, double) bucle(double largo) {
+    final compas = 240 / bpm;
     final desde = primerGolpe < 0 ? primerGolpe + compas : primerGolpe;
     final hasta = (fin ?? largo).clamp(0.0, largo);
     // El margen perdona las milésimas que faltan por redondeo.
@@ -85,6 +100,19 @@ class Pista {
     final final_ = desde + caben * compas;
     return (desde, final_ < largo ? final_ : largo);
   }
+
+  Pista aVelocidad(double velocidad) => propia
+      ? Pista.propia(
+          id: id,
+          nombre: nombre,
+          bpm: bpm,
+          primerGolpe: primerGolpe,
+          fin: fin,
+          nivel: nivel,
+          youtube: youtube,
+          velocidad: velocidad,
+        )
+      : Pista._(id, nombre, bpm, swing, velocidad);
 
   Pista con({
     String? nombre,
@@ -100,6 +128,7 @@ class Pista {
     fin: fin ?? this.fin,
     nivel: nivel ?? this.nivel,
     youtube: youtube,
+    velocidad: velocidad,
   );
 
   factory Pista.leer(Map<String, dynamic> d) => Pista.propia(
@@ -132,10 +161,11 @@ class Pista {
       other.primerGolpe == primerGolpe &&
       other.fin == fin &&
       other.nivel == nivel &&
+      other.velocidad == velocidad &&
       other.youtube == youtube;
 
   @override
-  int get hashCode => Object.hash(id, bpm, primerGolpe);
+  int get hashCode => Object.hash(id, bpm, primerGolpe, velocidad);
 
   @override
   String toString() => 'Pista($nombre, $bpm)';

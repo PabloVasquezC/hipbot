@@ -101,7 +101,12 @@ class VozNativa implements Voz {
       if (_pedida != pista) return true;
       final antes = _suena;
       _suena = pista;
-      if (antes?.id == pista.id) return true;
+      if (antes?.id == pista.id) {
+        if (antes!.velocidad != pista.velocidad) {
+          await _tocadiscos.setPlaybackRate(pista.velocidad);
+        }
+        return true;
+      }
       _desdeAviso
         ..stop()
         ..reset();
@@ -111,6 +116,7 @@ class VozNativa implements Voz {
             ? DeviceFileSource((await _archivo(pista.id)).path)
             : AssetSource(pista.archivo),
       );
+      await _tocadiscos.setPlaybackRate(pista.velocidad);
       if (_pedida == null) await _tocadiscos.stop();
       return true;
     } catch (e) {
@@ -123,10 +129,20 @@ class VozNativa implements Voz {
   @override
   double? get avance => _suena == null || !_desdeAviso.isRunning
       ? null
-      : _posicion + _desdeAviso.elapsedMicroseconds / 1e6;
+      : _posicion + _desdeAviso.elapsedMicroseconds / 1e6 * _suena!.velocidad;
 
   @override
   bool saltar(double segundos) => false;
+
+  // El reproductor de los teléfonos no puede tocar hacia atrás.
+  @override
+  bool get puedeScratchear => false;
+  @override
+  bool agarrar() => false;
+  @override
+  void girar(double segundos) {}
+  @override
+  void soltar() {}
 
   // Sin el reloj del audio no hay cómo poner baquetas justo en el golpe.
   @override
@@ -180,7 +196,8 @@ class VozNativa implements Voz {
     final pista = _suena;
     final avance = await _tocadiscos.getCurrentPosition();
     if (pista == null || avance == null) return 0;
-    final van = avance.inMicroseconds / 1e6 - pista.primerGolpe;
+    final van =
+        (avance.inMicroseconds / 1e6 - pista.primerGolpe) / pista.velocidad;
     return pista.compas - van % pista.compas;
   }
 

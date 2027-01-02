@@ -193,6 +193,11 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
   Al abrir la app un video no queda puesto: se elige de «Tus pistas guardadas».
 - La pista elegida se ve en una tornamesa (`lib/widgets/tornamesa.dart`), que se hace con
   `herramientas/crear_tornamesa.py`. El vinilo de un video lleva su miniatura.
+  La perilla cambia la velocidad (`Pista.velocidad`): el compás, la cuenta y la voz del
+  rival la siguen. YouTube solo permite pasos de un cuarto.
+- Al arrastrar el vinilo se scratchea (`web/scratch.js`, un AudioWorklet). La pista sigue
+  corriendo callada, así que al soltar vuelve a tiempo. El audio de YouTube no se puede
+  tocar: ahí se scratchea una voz propia. Solo en la web.
 - La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
   2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
 

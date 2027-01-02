@@ -16,6 +16,7 @@ import 'deposito_web.dart';
 import 'pistas.dart';
 import 'rapeo.dart';
 import 'rivales.dart';
+import 'scratch_web.dart';
 import 'tempo.dart';
 import 'voz.dart';
 import 'youtube_web.dart';
@@ -30,6 +31,11 @@ class VozWeb implements Voz {
   final _deposito = Deposito();
   final _grabaciones = <String, web.AudioBuffer>{};
   web.AudioBufferSourceNode? _fuente;
+
+  /// El volumen de la pista, que se baja mientras se scratchea.
+  web.GainNode? _volumen;
+  Scratch? _scratch;
+  var _agarrado = false;
   Pista? _suena;
   Pista? _pedida;
 
@@ -94,13 +100,18 @@ class VozWeb implements Voz {
     return audio;
   }
 
-  web.AudioBufferSourceNode _conectar(web.AudioBuffer sonido, double nivel) {
+  web.GainNode _ganancia(double nivel) => _audio!.createGain()
+    ..gain.value = nivel
+    ..connect(_audio!.destination);
+
+  web.AudioBufferSourceNode _conectar(
+    web.AudioBuffer sonido,
+    web.AudioNode salida,
+  ) {
     final audio = _audio!;
-    final ganancia = audio.createGain()..connect(audio.destination);
-    ganancia.gain.value = nivel;
     return audio.createBufferSource()
       ..buffer = sonido
-      ..connect(ganancia);
+      ..connect(salida);
   }
 
   @override
@@ -109,6 +120,7 @@ class VozWeb implements Voz {
     _pedida = pista;
     try {
       final audio = _despertar();
+      _scratch ??= Scratch(audio);
       if (antes != null && antes.id == pista.id) {
         _ajustar(pista);
         return true;
@@ -120,8 +132,10 @@ class VozWeb implements Voz {
       if (_pedida != pista || _suena == pista) return true;
       final empieza = audio.currentTime + 0.05;
       final (desde, hasta) = pista.bucle(sonido.duration);
-      _inicio = empieza + pista.primerGolpe;
-      _fuente = _conectar(sonido, _nivelPista * pista.nivel)
+      _inicio = empieza + pista.primerGolpe / pista.velocidad;
+      final volumen = _volumen = _ganancia(_nivelPista * pista.nivel);
+      _fuente = _conectar(sonido, volumen)
+        ..playbackRate.value = pista.velocidad
         ..loop = true
         ..loopStart = desde
         ..loopEnd = hasta
@@ -168,11 +182,12 @@ class VozWeb implements Voz {
     final van = _avance;
     _suena = pista;
     if (van == null) return;
-    _inicio = _audio!.currentTime - van + pista.primerGolpe;
+    _inicio = _audio!.currentTime - (van - pista.primerGolpe) / pista.velocidad;
     final fuente = _fuente;
     if (fuente == null) return;
     final (desde, hasta) = pista.bucle(fuente.buffer!.duration);
     fuente
+      ..playbackRate.value = pista.velocidad
       ..loopStart = desde
       ..loopEnd = hasta;
   }
@@ -181,7 +196,8 @@ class VozWeb implements Voz {
   double? get _avance {
     final pista = _suena;
     if (pista == null) return null;
-    final van = _audio!.currentTime - _inicio + pista.primerGolpe;
+    final van =
+        (_audio!.currentTime - _inicio) * pista.velocidad + pista.primerGolpe;
     final fuente = _fuente;
     if (fuente == null || van < fuente.loopEnd) return van;
     final largo = fuente.loopEnd - fuente.loopStart;
@@ -191,7 +207,7 @@ class VozWeb implements Voz {
   @override
   double? get avance {
     final van = _avance;
-    return van == null ? null : van - _retraso;
+    return van == null ? null : van - _retraso * _suena!.velocidad;
   }
 
   @override
@@ -208,7 +224,56 @@ class VozWeb implements Voz {
     return true;
   }
 
+  // El scratch
+
+  @override
+  bool get puedeScratchear => true;
+
+  @override
+  bool agarrar() {
+    final pista = _suena, van = _avance, scratch = _scratch;
+    if (pista == null || van == null || scratch == null || !scratch.listo) {
+      return false;
+    }
+    _agarrado = true;
+    final fuente = _fuente;
+    if (fuente == null) {
+      scratch.agarrarVoz(0.35);
+      return true;
+    }
+    scratch.agarrar(
+      fuente.buffer!,
+      van: van,
+      desde: fuente.loopStart,
+      hasta: fuente.loopEnd,
+      velocidad: pista.velocidad,
+      nivel: _nivelPista * pista.nivel,
+    );
+    _volumen!.gain.setTargetAtTime(0, _audio!.currentTime, 0.004);
+    return true;
+  }
+
+  @override
+  void girar(double segundos) {
+    if (_agarrado) _scratch?.girar(segundos);
+  }
+
+  @override
+  void soltar() {
+    if (!_agarrado) return;
+    _agarrado = false;
+    _scratch?.soltar();
+    final pista = _suena;
+    if (pista == null || _fuente == null) return;
+    _volumen!.gain.setTargetAtTime(
+      _nivelPista * pista.nivel,
+      _audio!.currentTime,
+      0.004,
+    );
+  }
+
   void _soltarFuente() {
+    soltar();
     _suena = null;
     _fuente
       ?..stop()
@@ -282,6 +347,7 @@ class VozWeb implements Voz {
   void _seguirVideo(VideoDeYoutube video, void Function() alCalzar) {
     _relojVideo?.cancel();
     final lecturas = <double>[];
+    var pedida = DateTime(0);
     _relojVideo = Timer.periodic(const Duration(milliseconds: 60), (_) {
       final pista = _pedida;
       final audio = _audio!;
@@ -297,6 +363,17 @@ class VozWeb implements Voz {
         _suena = null;
         return;
       }
+      // YouTube puede demorar en cambiarla, o volver a la normal por su cuenta.
+      if (video.velocidad != pista.velocidad) {
+        lecturas.clear();
+        _suena = null;
+        final ahora = DateTime.now();
+        if (ahora.difference(pedida).inMilliseconds > 500) {
+          pedida = ahora;
+          video.velocidad = pista.velocidad;
+        }
+        return;
+      }
       final van = video.avance;
       // Vuelve al comienzo antes de que YouTube muestre otros videos.
       if (van > hasta - 0.2) {
@@ -305,7 +382,7 @@ class VozWeb implements Voz {
         video.ir(desde);
         return;
       }
-      lecturas.add(audio.currentTime - _retraso - van);
+      lecturas.add(audio.currentTime - _retraso - van / pista.velocidad);
       if (lecturas.length > 9) lecturas.removeAt(0);
       final orden = [...lecturas]..sort();
       if (lecturas.length < 5) return;
@@ -314,7 +391,8 @@ class VozWeb implements Voz {
         lecturas.removeRange(0, lecturas.length - 1);
         return;
       }
-      final inicio = orden[orden.length ~/ 2] + pista.primerGolpe;
+      final inicio =
+          orden[orden.length ~/ 2] + pista.primerGolpe / pista.velocidad;
       // Las lecturas tiemblan unas milésimas, y corregir eso se oiría.
       if (_suena != pista || (inicio - _inicio).abs() > 0.004) _inicio = inicio;
       _suena = pista;
@@ -437,7 +515,7 @@ class VozWeb implements Voz {
     }
     // Si el compás está encima, se pierde solo el aire antes del «tres».
     final desde = comienzo - adelanto, entra = max(desde, pronto);
-    _versos.add(_conectar(sonido, 1)..start(entra, entra - desde));
+    _versos.add(_conectar(sonido, _ganancia(1))..start(entra, entra - desde));
     return () => audio.currentTime - _retraso - comienzo;
   }
 
@@ -522,7 +600,7 @@ class VozWeb implements Voz {
       final entra = libre;
       final sonido = audio.createBuffer(1, onda.length, hzVoz)
         ..copyToChannel(onda.toJS, 0);
-      _versos.add(_conectar(sonido, 1)..start(entra - adelanto));
+      _versos.add(_conectar(sonido, _ganancia(1))..start(entra - adelanto));
       libre += pista.compas;
       suena = true;
       if (alEmpezar != null) {

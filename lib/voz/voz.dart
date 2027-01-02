@@ -47,7 +47,7 @@ abstract class Voz {
 
   /// Pone [pista] a sonar en bucle, siempre al mismo volumen. En la web hay que
   /// llamarla al tocar algo, porque el navegador no deja sonar nada antes. Si ya
-  /// suena y solo le cambió el ritmo, la ajusta sin cortarla.
+  /// suena y solo le cambió el ritmo o la velocidad, la ajusta sin cortarla.
   ///
   /// Falso si no pudo: un video de YouTube puede exigir que toquen su play.
   Future<bool> sonarPista(Pista pista);
@@ -59,6 +59,17 @@ abstract class Voz {
   /// Lleva el video que suena unos [segundos] más adelante. Falso si no puede o
   /// si no queda tanto.
   bool saltar(double segundos);
+
+  /// Si el usuario puede scratchear.
+  bool get puedeScratchear;
+
+  /// La mano cae sobre el vinilo que suena. La pista sigue corriendo callada, así
+  /// que al [soltar] vuelve a tiempo. Falso si no hay nada que agarrar.
+  bool agarrar();
+
+  /// La mano lleva el vinilo a [segundos] de donde lo agarró.
+  void girar(double segundos);
+  void soltar();
 
   /// Marca con baquetas cada golpe de la pista, más agudo en el uno.
   set marcarGolpes(bool valor);
