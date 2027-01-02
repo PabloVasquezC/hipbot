@@ -1,109 +1,40 @@
-/// El juego de calzar terminaciones: llegan por la pista como en Guitar Hero y
-/// hay que decir una palabra que rime cuando tocan la línea.
+/// El juego de calzar: los retos llegan por la pista como en Guitar Hero y hay
+/// que cumplirlos hablando, justo cuando tocan la línea.
 library;
 
 import 'dart:math';
 
 import '../cerebro/fonetica.dart';
-import '../cerebro/pares.dart';
-import '../cerebro/rimario.dart';
-
-/// Cómo termina la palabra que se pide.
-class Terminacion {
-  Terminacion(this.texto, String ejemplos) : ejemplos = ejemplos.split(' ');
-
-  /// Sin guion: «ado».
-  final String texto;
-  final List<String> ejemplos;
-
-  late final Sonido sonido = analizar(ejemplos.first);
-
-  /// Su color y su carril: la vocal del golpe de voz.
-  late final Timbre timbre = Timbre.values.byName(
-    sonido.vocales[sonido.tonica],
-  );
-
-  /// Cómo calza [palabra], ya con sus tildes, o null si no calza. La asonante
-  /// pide también el golpe de voz en el mismo lugar.
-  TipoRima? calza(String palabra) {
-    if (atonas.contains(palabra) || sinMarcas(palabra) == sinMarcas(texto)) {
-      return null;
-    }
-    final suyo = analizar(palabra);
-    if (suyo.vocales.isEmpty) return null;
-    if (suyo.consonante == sonido.consonante) return TipoRima.consonante;
-    return suyo.asonante == sonido.asonante &&
-            suyo.acentuacion == sonido.acentuacion
-        ? TipoRima.asonante
-        : null;
-  }
-}
-
-/// Las terminaciones de cada nivel, con palabras que las cumplen.
-final terminaciones = {
-  Nivel.facil: [
-    Terminacion('ado', 'cansado callado pecado'),
-    Terminacion('ido', 'sonido latido perdido'),
-    Terminacion('ente', 'valiente gente frente'),
-    Terminacion('ón', 'canción corazón razón'),
-    Terminacion('ar', 'ganar soñar lugar'),
-    Terminacion('ero', 'dinero obrero sincero'),
-    Terminacion('ía', 'alegría poesía día'),
-    Terminacion('or', 'amor calor valor'),
-    Terminacion('ura', 'locura altura cultura'),
-    Terminacion('ada', 'mirada nada parada'),
-    Terminacion('ento', 'viento momento talento'),
-    Terminacion('illo', 'brillo cuchillo bolsillo'),
-    Terminacion('oso', 'famoso hermoso peligroso'),
-    Terminacion('ad', 'verdad ciudad libertad'),
-    Terminacion('uda', 'duda ayuda desnuda'),
-  ],
-  Nivel.medio: [
-    Terminacion('alle', 'calle detalle valle'),
-    Terminacion('ombre', 'hombre nombre asombre'),
-    Terminacion('undo', 'mundo segundo profundo'),
-    Terminacion('orte', 'norte corte deporte'),
-    Terminacion('igo', 'amigo castigo testigo'),
-    Terminacion('ego', 'juego fuego ciego'),
-    Terminacion('ista', 'artista pista vista'),
-    Terminacion('ora', 'ahora hora señora'),
-    Terminacion('anza', 'confianza lanza esperanza'),
-    Terminacion('erra', 'tierra guerra sierra'),
-    Terminacion('ina', 'esquina rutina cocina'),
-    Terminacion('ante', 'elegante diamante gigante'),
-    Terminacion('ucho', 'mucho lucho escucho'),
-    Terminacion('ela', 'escuela abuela novela'),
-    Terminacion('oche', 'noche coche derroche'),
-    Terminacion('ío', 'río frío vacío'),
-    Terminacion('unto', 'punto junto asunto'),
-    Terminacion('aña', 'montaña hazaña maraña'),
-  ],
-  Nivel.dificil: [
-    Terminacion('ático', 'acuático fanático dramático'),
-    Terminacion('ónico', 'icónico irónico electrónico'),
-    Terminacion('ística', 'artística mística estadística'),
-    Terminacion('ético', 'poético atlético magnético'),
-    Terminacion('ótico', 'robótico exótico caótico'),
-    Terminacion('órico', 'histórico eufórico teórico'),
-    Terminacion('estro', 'maestro nuestro secuestro'),
-    Terminacion('ujo', 'lujo dibujo brujo'),
-    Terminacion('arco', 'barco marco charco'),
-    Terminacion('isco', 'disco risco mordisco'),
-    Terminacion('erso', 'verso universo disperso'),
-    Terminacion('ugo', 'jugo verdugo yugo'),
-  ],
-};
+import 'retos.dart';
 
 enum Nivel {
-  facil('Fácil', cada: 2, grupo: 2, notas: 12, vista: 3),
-  medio('Medio', cada: 1, grupo: 2, notas: 20, vista: 2.5),
-  dificil('Difícil', cada: 0.5, grupo: 4, notas: 32, vista: 2);
+  facil('Fácil', cada: 2, grupo: 2, grupos: 4, recursos: 1, pausa: 2, vista: 3),
+  medio(
+    'Medio',
+    cada: 1,
+    grupo: 2,
+    grupos: 8,
+    recursos: 2,
+    pausa: 2,
+    vista: 2.5,
+  ),
+  dificil(
+    'Difícil',
+    cada: 0.5,
+    grupo: 4,
+    grupos: 6,
+    recursos: 1,
+    pausa: 1,
+    vista: 2,
+  );
 
   const Nivel(
     this.nombre, {
     required this.cada,
     required this.grupo,
-    required this.notas,
+    required this.grupos,
+    required this.recursos,
+    required this.pausa,
     required this.vista,
   });
 
@@ -114,32 +45,52 @@ enum Nivel {
 
   /// Cuántas veces seguidas se pide la misma, para que de verdad rimen entre sí.
   final int grupo;
-  final int notas;
+
+  /// Cuántas terminaciones distintas hay.
+  final int grupos;
+
+  /// Cada cuántos grupos llega un recurso.
+  final int recursos;
+
+  /// Los compases que hay para pensar un recurso.
+  final double pausa;
 
   /// Con cuántos compases de anticipo se ve venir.
   final double vista;
-
-  /// Con qué nombre guarda su récord el perfil.
-  String get marca => 'calza-$name';
 }
 
-/// Una terminación que llega a la línea.
-class Nota {
-  Nota(this.terminacion, this.compas);
+/// Qué retos llegan.
+enum Practica {
+  todo('De todo'),
+  terminaciones('Rimas'),
+  recursos('Recursos');
 
-  final Terminacion terminacion;
+  const Practica(this.nombre);
+
+  final String nombre;
+}
+
+/// Con qué nombre guarda el perfil el récord de cada combinación.
+String marcaDeCalza(Nivel nivel, Practica practica) =>
+    'calza-${nivel.name}${practica == Practica.todo ? '' : '-${practica.name}'}';
+
+/// Un reto que llega a la línea.
+class Nota {
+  Nota(this.reto, this.compas);
+
+  final Reto reto;
 
   /// El momento en que toca la línea, en compases desde que empieza.
   final double compas;
 
-  /// La palabra con que se calzó, o null.
-  String? palabra;
-  TipoRima? tipo;
+  /// Con qué se cumplió, o null.
+  Calce? calce;
   var aTiempo = false;
+  var puntos = 0;
 
   /// Cuándo se resolvió, en compases.
   double? resuelta;
-  bool get calzada => palabra != null;
+  bool get calzada => calce != null;
   bool get perdida => resuelta != null && !calzada;
 }
 
@@ -148,29 +99,65 @@ class Nota {
 const _holgura = 0.35;
 
 const puntosATiempo = 1;
-const _puntosPorTipo = {TipoRima.consonante: 3, TipoRima.asonante: 2};
+const puntosPorRecurso = 5;
+const puntosPorRima = 3;
+const puntosPorCasi = 2;
 
 class JuegoDeCalzar {
   JuegoDeCalzar(
     this.nivel, {
+    this.practica = Practica.todo,
     required this.segundosPorCompas,
     required this.tildar,
     required this.hablando,
+    double? demora,
     Random? azar,
-  }) : _demora = hablando ? 0.5 : 0 {
-    final sorteo = [...terminaciones[nivel]!]..shuffle(azar);
-    notas = [
-      for (var i = 0; i < nivel.notas; i++)
-        // La rima cae en el cuarto golpe, como en la batalla. Con dos por
-        // compás, también en el segundo.
-        Nota(
-          sorteo[i ~/ nivel.grupo % sorteo.length],
-          1 + (i + 1) * nivel.cada - 0.25,
-        ),
-    ];
+  }) : demora = hablando ? demora ?? 0.5 : 0 {
+    final sorteo = azar ?? Random();
+    notas = _armar(sorteo);
+  }
+
+  List<Nota> _armar(Random azar) {
+    final rimas = [...terminaciones[nivel]!]..shuffle(azar);
+    final familias = [
+      for (final f in recursosDelJuego[nivel]!) [...f]..shuffle(azar),
+    ]..shuffle(azar);
+    final salida = <Nota>[];
+    // La rima cae en el cuarto golpe, como en la batalla. Con dos por compás,
+    // también en el segundo.
+    var compas = 0.75;
+    void sumar(Reto reto, double pausa) =>
+        salida.add(Nota(reto, compas += pausa));
+    var familia = 0;
+    void recurso() {
+      final n = familia++;
+      final suya = familias[n % familias.length];
+      sumar(suya[n ~/ familias.length % suya.length], nivel.pausa);
+    }
+
+    if (practica == Practica.recursos) {
+      for (var i = 0; i < nivel.grupos + 4; i++) {
+        recurso();
+      }
+      return salida;
+    }
+    for (var g = 0; g < nivel.grupos; g++) {
+      for (var i = 0; i < nivel.grupo; i++) {
+        // Al cambiar de rima rápido hace falta un respiro.
+        sumar(
+          rimas[g % rimas.length],
+          i == 0 ? max(1, nivel.cada) : nivel.cada,
+        );
+      }
+      if (practica == Practica.todo && (g + 1) % nivel.recursos == 0) {
+        recurso();
+      }
+    }
+    return salida;
   }
 
   final Nivel nivel;
+  final Practica practica;
   final double segundosPorCompas;
   final Tildar tildar;
   final bool hablando;
@@ -185,8 +172,8 @@ class JuegoDeCalzar {
   final _dichas = <String>{};
 
   /// Lo que demora el micrófono en entregar una palabra, en segundos. Se va
-  /// midiendo con las que calzan.
-  double _demora;
+  /// midiendo con las que calzan, y sirve para empezar la partida siguiente.
+  double demora;
   final _demoras = <double>[];
 
   int get compases => notas.last.compas.ceil() + 1;
@@ -205,49 +192,63 @@ class JuegoDeCalzar {
   };
 
   /// Cuánto puede alejarse una palabra de su nota, en segundos.
-  double get _margen => (nivel.cada * segundosPorCompas * 0.6).clamp(0.9, 1.6);
+  double _margen(Nota n) => n.reto is Recurso
+      ? min(2, nivel.pausa * segundosPorCompas * 0.6)
+      : (nivel.cada * segundosPorCompas * 0.6).clamp(0.9, 1.6);
+
+  /// Cuántos segundos después de la línea una nota todavía se puede calzar.
+  double espera(Nota n) => _margen(n) + demora;
 
   /// Revisa todo lo oído hasta ahora. [llegadas] dice en qué compás llegó cada
   /// una de las [oidas]. Las que ya calzaron no se vuelven a usar.
   void oir(List<String> oidas, List<double> llegadas) {
+    final ps = <String>[], lugares = <int>[];
     for (final (i, oida) in oidas.indexed) {
-      if (_lugares.contains(i)) continue;
-      final palabra = palabras(oida).lastOrNull;
-      if (palabra == null) continue;
-      if (_calzar(tildar(palabra), llegadas[i])) _lugares.add(i);
+      for (final p in palabras(oida)) {
+        ps.add(tildar(p));
+        lugares.add(i);
+      }
+    }
+    for (var j = 0; j < ps.length; j++) {
+      if (_lugares.contains(lugares[j])) continue;
+      if (_calzar(ps, j, llegadas[lugares[j]])) _lugares.add(lugares[j]);
     }
   }
 
-  bool _calzar(String palabra, double llegada) {
-    if (_dichas.contains(palabra)) return false;
+  bool _calzar(List<String> ps, int i, double llegada) {
+    if (_dichas.contains(ps[i])) return false;
     Nota? mejor;
-    TipoRima? tipo;
-    var cerca = _margen;
+    Calce? calce;
+    var cerca = double.infinity;
     for (final n in notas) {
       if (n.resuelta != null) continue;
-      final lejos = ((llegada - n.compas) * segundosPorCompas - _demora).abs();
-      if (lejos > cerca) continue;
-      final suyo = n.terminacion.calza(palabra);
+      final lejos = ((llegada - n.compas) * segundosPorCompas - demora).abs();
+      if (lejos > _margen(n) || lejos >= cerca) continue;
+      final suyo = n.reto.juzgar(ps, i);
       if (suyo == null) continue;
-      (mejor, tipo, cerca) = (n, suyo, lejos);
+      (mejor, calce, cerca) = (n, suyo, lejos);
     }
     if (mejor == null) return false;
-    _dichas.add(palabra);
-    mejor
-      ..palabra = palabra
-      ..tipo = tipo
-      ..aTiempo = cerca <= _holgura
-      ..resuelta = llegada;
+    _dichas.add(ps[i]);
     racha++;
     mejorRacha = max(mejorRacha, racha);
-    puntos +=
-        (_puntosPorTipo[tipo]! + (mejor.aTiempo ? puntosATiempo : 0)) *
-        multiplicador;
+    final aTiempo = cerca <= _holgura;
+    final base = mejor.reto is Recurso
+        ? puntosPorRecurso
+        : calce!.pleno
+        ? puntosPorRima
+        : puntosPorCasi;
+    mejor
+      ..calce = calce
+      ..aTiempo = aTiempo
+      ..resuelta = llegada
+      ..puntos = (base + (aTiempo ? puntosATiempo : 0)) * multiplicador;
+    puntos += mejor.puntos;
     if (hablando) {
       _demoras.add((llegada - mejor.compas) * segundosPorCompas);
       final ultimas = _demoras.skip(max(0, _demoras.length - 5)).toList()
         ..sort();
-      _demora = ultimas[ultimas.length ~/ 2].clamp(0.0, 1.2);
+      demora = ultimas[ultimas.length ~/ 2].clamp(0.0, 1.2);
     }
     return true;
   }
@@ -257,8 +258,7 @@ class JuegoDeCalzar {
     var hubo = false;
     for (final n in notas) {
       if (n.resuelta != null) continue;
-      final van = (compas - n.compas) * segundosPorCompas;
-      if (van <= _margen + _demora) break;
+      if ((compas - n.compas) * segundosPorCompas <= espera(n)) continue;
       n.resuelta = compas;
       racha = 0;
       hubo = true;
