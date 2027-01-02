@@ -441,7 +441,7 @@ class _Etiqueta extends StatelessWidget {
   final Pista pista;
   final double radio;
 
-  /// El papel de cada pista de la app, en su orden.
+  /// El papel de cada pista de la app, en su orden. Se van repitiendo.
   static const _papeles = [
     Color(0xFFD8342B),
     Color(0xFF7A3FC4),
@@ -454,7 +454,9 @@ class _Etiqueta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lugar = Pista.values.indexWhere((p) => p.id == pista.id);
-    final papel = lugar < 0 ? Colores.de(context).acento : _papeles[lugar];
+    final papel = lugar < 0
+        ? Colores.de(context).acento
+        : _papeles[lugar % _papeles.length];
     final tinta = papel.computeLuminance() > 0.3 ? Colors.black : Colors.white;
     return Container(
       width: 2 * radio,

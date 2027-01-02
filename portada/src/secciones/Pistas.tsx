@@ -47,10 +47,17 @@ export function Pistas() {
       <div className="explica">
         <h2>Elige la pista y rapea encima</h2>
         <p>
-          Trae seis, y también puedes cargar la tuya. El rival entra a tiempo, con cada sílaba en su lugar del
+          Trae 27, casi todas de productores de verdad, y también puedes cargar la tuya. El rival entra a tiempo, con cada sílaba en su lugar del
           compás.
         </p>
         <p>Batalla libre, en 4x4 o en 8x8, sobre un concepto o con objetos que salen en cada turno.</p>
+        {pista?.credito && (
+          <p>
+            «{pista.nombre}» es de <a href={pista.credito.fuente}>{pista.credito.autor}</a>, con licencia{' '}
+            <a href={pista.credito.licencia.url}>{pista.credito.licencia.nombre}</a>. Es un tramo, con el volumen
+            emparejado.
+          </p>
+        )}
         <p role="status">{fallo && 'La pista no cargó. Revisa tu conexión y tócala otra vez.'}</p>
       </div>
       <audio ref={audio} loop preload="none" />

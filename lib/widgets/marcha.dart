@@ -5,8 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tema.dart';
 
-/// El reloj de la batalla: «3, 2, 1, ¡Tiempo!» y después una barra por línea, que
-/// se llena en un compás, con los segundos que quedan.
+/// El reloj de la batalla: «3, 2, 1» en los tiempos 2, 3 y 4, «¡Tiempo!» en el 1,
+/// que es donde se entra, y después una barra por línea, que se llena en un
+/// compás, con los segundos que quedan.
 class Marcha extends StatelessWidget {
   const Marcha(
     this.compases, {
@@ -33,7 +34,7 @@ class Marcha extends StatelessWidget {
   /// Quién rapea, o null si es el usuario.
   final String? rival;
 
-  static const _cuenta = ['3', '2', '1', '¡Tiempo!'];
+  static const _cuenta = ['', '3', '2', '1'];
 
   @override
   Widget build(BuildContext context) {
@@ -41,10 +42,13 @@ class Marcha extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: compases,
       builder: (_, van, _) {
-        if (van == null || van < 0) {
+        final entra = cuenta && rival == null && (van ?? -1) >= 0;
+        if (van == null || van < 0 || entra && van < 0.25) {
           // Antes de sonar, la cuenta espera sin mostrar nada.
           final palabra = van == null || rival != null
               ? ''
+              : entra
+              ? '¡Tiempo!'
               : !cuenta
               ? '¡Te toca!'
               : van < -1

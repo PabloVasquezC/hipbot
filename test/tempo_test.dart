@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -204,6 +206,29 @@ void main() {
     }
   });
 
+  test('cada pista tiene su archivo, y las de productores su crédito', () {
+    for (final p in Pista.values) {
+      expect(File('assets/${p.archivo}').existsSync(), isTrue, reason: p.id);
+    }
+    final fichas = [
+      for (final f in jsonDecode(
+        File('herramientas/pistas_reales.json').readAsStringSync(),
+      ))
+        f as Map<String, dynamic>,
+    ];
+    expect(
+      {for (final p in Pista.reales) p.id},
+      {for (final f in fichas) f['archivo']},
+    );
+    for (final p in Pista.reales) {
+      final f = fichas.firstWhere((f) => f['archivo'] == p.id);
+      expect((p.bpm, p.credito!.autor), (f['bpm'], f['autor']), reason: p.id);
+      // Solo atribución: nada de «no comercial» ni «sin cambios».
+      expect(p.credito!.licencia, contains('/licenses/by/'), reason: p.id);
+      expect(p.aVelocidad(1.1).archivo, p.archivo);
+    }
+  });
+
   test('las pistas propias se guardan y se borran', () {
     String? datos;
     final perfil = Perfil(guardar: (d) async => datos = d);
@@ -222,7 +247,7 @@ void main() {
     otro.guardarPista(mia.con(bpm: 93));
     expect(otro.pistas.single.bpm, 93);
     otro.quitarPista(mia.id);
-    expect(Perfil(datos: datos).pista, Pista.boombap);
+    expect(Perfil(datos: datos).pista, Pista.inicial);
     expect(Perfil(datos: datos).pistas, isEmpty);
   });
 
@@ -249,11 +274,11 @@ void main() {
     final perfil = Perfil(guardar: (d) async => datos = d)..guardarPista(video);
     expect(perfil.pista, video);
     final otro = Perfil(datos: datos);
-    expect(otro.pista, Pista.boombap);
+    expect(otro.pista, Pista.inicial);
     expect(otro.pistas, [video]);
 
     final deshacer = perfil.quitarPista(video.id);
-    expect(perfil.pista, Pista.boombap);
+    expect(perfil.pista, Pista.inicial);
     expect(perfil.pistas, isEmpty);
     deshacer();
     expect(perfil.pista, video);

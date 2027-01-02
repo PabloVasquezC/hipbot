@@ -163,10 +163,9 @@ class VozWeb implements Voz {
       );
     }
     final sonido = await _decodificar(bytes);
-    // Una canción entera ocupa mucha memoria: se guarda solo la última.
-    if (pista.propia) {
-      final nuestras = {for (final p in Pista.values) p.id};
-      _grabaciones.removeWhere((id, _) => !nuestras.contains(id));
+    // Cada una ocupa mucha memoria: se guardan solo las dos últimas.
+    while (_grabaciones.length > 1) {
+      _grabaciones.remove(_grabaciones.keys.first);
     }
     return _grabaciones[pista.id] = sonido;
   }

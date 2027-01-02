@@ -97,8 +97,8 @@ abstract class Voz {
   /// Va pidiendo la voz de la cuenta, para que esté lista al empezar.
   void preparar(Rival rival, Pista pista);
 
-  /// [rival] cuenta «tres, dos, uno, ¡tiempo!», con un golpe de baquetas en
-  /// cada tiempo del compás siguiente. Termina al dejarla programada, y
+  /// [rival] cuenta «tres, dos, uno» en los tiempos 2, 3 y 4 del compás
+  /// siguiente, con un golpe de baquetas en cada tiempo. Termina al dejarla programada, y
   /// devuelve el [Pulso] que dice por dónde va lo que se oye.
   Future<Pulso> contar(Rival rival, Pista pista);
 
