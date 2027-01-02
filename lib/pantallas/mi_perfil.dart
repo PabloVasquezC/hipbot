@@ -347,7 +347,7 @@ class _MiPerfilState extends State<MiPerfil> {
                     ],
                   ),
                 ),
-                Compartir(() => _lamina(r), soloIcono: true),
+                Compartir(() => _lamina(r), soloIcono: true, entera: true),
                 if (widget.comunidad case final comunidad?)
                   IconButton(
                     onPressed: () => _publicar(comunidad, r),

@@ -1602,7 +1602,7 @@ class _TurnoVista extends StatelessWidget {
       Estrofa(
         turno.lineas,
         r.colores.take(mias).toList(),
-        quien: nombre.isEmpty ? 'Yo' : nombre,
+        quien: nombre.isEmpty ? Lamina.yo : nombre,
       ),
       Estrofa(
         [for (final v in r.versos) v.texto],
