@@ -196,6 +196,43 @@ String sinCuenta(String oido, [String antes = '', String recien = '']) {
   return fuera < suyas.length ? oido.substring(suyas[fuera].start) : '';
 }
 
+/// Lo que dijo el usuario en [oido], sin el comienzo del verso del [rival] que el
+/// micrófono alcanzó a oír al final. Puede haberlo entendido a medias.
+String sinRival(String oido, String rival) {
+  List<String> limpias(String texto) => [
+    for (final m in RegExp(r'\S+').allMatches(texto))
+      m[0]!.toLowerCase().replaceAll(RegExp(r'[^\wáéíóúüñ]'), ''),
+  ];
+  final suyas = RegExp(r'\S+').allMatches(oido).toList();
+  final dichas = limpias(oido), ajenas = limpias(rival);
+  // En ese rato no caben más palabras.
+  for (var n = min(5, min(dichas.length - 1, ajenas.length)); n > 0; n--) {
+    final a = dichas.sublist(dichas.length - n).join();
+    final b = ajenas.take(n).join();
+    if (_distancia(a, b) > 0.3 * max(a.length, b.length)) continue;
+    return oido.substring(0, suyas[suyas.length - n].start).trimRight();
+  }
+  return oido;
+}
+
+/// Cuántas letras hay que cambiar para ir de [a] a [b].
+int _distancia(String a, String b) {
+  var fila = [for (var j = 0; j <= b.length; j++) j];
+  for (var i = 1; i <= a.length; i++) {
+    final nueva = [i];
+    for (var j = 1; j <= b.length; j++) {
+      nueva.add(
+        min(
+          min(nueva[j - 1], fila[j]) + 1,
+          fila[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1),
+        ),
+      );
+    }
+    fila = nueva;
+  }
+  return fila.last;
+}
+
 /// Une en renglones lo que el micrófono entregó por partes. Chrome en Android
 /// repite en cada parte lo anterior: ahí queda solo la última versión.
 String unirPartes(Iterable<String> partes) {

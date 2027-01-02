@@ -517,6 +517,45 @@ void main() {
       await t.pumpAndSettle();
     });
 
+    testWidgets('si el usuario entra tarde, espera su última rima', (t) async {
+      await abrir(t);
+      await tocar(t, '4x4');
+      await t.pumpAndSettle();
+      await tocar(t, 'Batallar con la voz');
+      await t.pump();
+      const compas = Duration(microseconds: 60000000 * 4 ~/ 90);
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pump(compas);
+      // Empieza medio compás después.
+      await t.pump(compas ~/ 2);
+      var oido = '';
+      for (final linea in cuarteta.split('\n')) {
+        final ps = linea.split(' ');
+        for (final p in ps) {
+          await t.pump(compas * (0.8 / ps.length));
+          oido = '$oido $p'.trim();
+          voz.alOir!(oido);
+        }
+        // A los cuatro compases y medio todavía lo escucha.
+        expect(voz.cortes, 0);
+        await t.pump(compas * 0.2);
+      }
+      for (var i = 0; i < 10; i++) {
+        await t.pump(compas ~/ 20);
+      }
+      expect(voz.cortes, 1);
+      // El rival entró al comienzo de un compás, el quinto.
+      expect(voz.faltan, inInclusiveRange(0, 0.3 * 8 / 3));
+      voz.verso!.complete(oido);
+      voz.verso = null;
+      await t.pump();
+      await t.pump();
+      expect(versos(t).take(4), cuarteta.split('\n'));
+      expect(voz.dichos, hasLength(4));
+      await t.tap(find.text('Terminar'));
+      await t.pumpAndSettle();
+    });
+
     testWidgets('terminar durante la cuenta apaga el micrófono', (t) async {
       await abrir(t);
       await tocar(t, 'Batallar con la voz');
@@ -922,6 +961,11 @@ void main() {
     expect(sinCuenta('tiempo soy el rey'), 'soy el rey');
     expect(sinCuenta('3 2 1 tiempo soy el rey'), 'soy el rey');
     expect(sinCuenta('uno tiempo'), '');
+    // Al final también puede oír cómo entra el rival, y entenderlo a medias.
+    const rival = 'mi flow te deja en la ruina';
+    expect(sinRival('soy el rey mi flou te', rival), 'soy el rey');
+    expect(sinRival('soy el rey', rival), 'soy el rey');
+    expect(sinRival('', rival), '');
     expect(sinCuenta('uno de los dos cae'), 'uno de los dos cae');
     // Lo que ya se había oído al empezar el turno no es del usuario.
     expect(
