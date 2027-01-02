@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../perfil/perfil.dart';
 import '../tema.dart';
+import 'lista_de_lineas.dart';
 import 'pagina.dart';
 
 /// Marcador para guardar los versos de un turno en el perfil. Si es uno solo,
@@ -101,31 +102,6 @@ class _ElegirState extends State<_Elegir> {
     Navigator.of(context).pop();
   }
 
-  Widget _casilla(
-    Colores c,
-    String texto, {
-    required bool? marcada,
-    required VoidCallback alTocar,
-    FontWeight? peso,
-  }) => CheckboxListTile(
-    value: marcada,
-    tristate: marcada == null,
-    onChanged: (_) => alTocar(),
-    controlAffinity: ListTileControlAffinity.leading,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-    activeColor: c.acento,
-    checkColor: c.sobreAcento,
-    title: Text(
-      texto,
-      style: TextStyle(
-        fontSize: 17,
-        height: 1.3,
-        fontWeight: peso,
-        color: c.tinta,
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final c = Colores.de(context);
@@ -141,31 +117,12 @@ class _ElegirState extends State<_Elegir> {
             child: Text('¿Qué líneas guardas?', style: titular(c.tinta, 20)),
           ),
           Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  _casilla(
-                    c,
-                    'Todas',
-                    marcada: _todas
-                        ? true
-                        : _elegidas.isEmpty
-                        ? false
-                        : null,
-                    alTocar: _marcarTodas,
-                    peso: FontWeight.w600,
-                  ),
-                  for (final (i, linea) in widget.lineas.indexed)
-                    _casilla(
-                      c,
-                      linea,
-                      marcada: _elegidas.contains(i),
-                      alTocar: () => setState(
-                        () => _elegidas.remove(i) || _elegidas.add(i),
-                      ),
-                    ),
-                ],
-              ),
+            child: ListaDeLineas(
+              widget.lineas,
+              elegidas: _elegidas,
+              alTocar: (i) =>
+                  setState(() => _elegidas.remove(i) || _elegidas.add(i)),
+              alTocarTodas: _marcarTodas,
             ),
           ),
           Padding(

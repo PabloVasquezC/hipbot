@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/cerebro.dart';
 import '../entrena/sesion.dart';
+import '../pantalla_encendida/pantalla_encendida.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/voz.dart';
@@ -141,6 +142,8 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
     SelectorDePistas(
       perfil: widget.perfil,
       voz: widget.voz,
+      suena: _probando,
+      alAlternar: _alternarPrueba,
       alElegir: (pista) {
         setState(() {
           widget.perfil.pista = pista;
@@ -154,15 +157,6 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
         if (ajustando) _callarPrueba();
         setState(() => _ajustando = ajustando);
       },
-    ),
-    Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: _alternarPrueba,
-        style: botonTexto(c),
-        icon: Icon(_probando ? Icons.stop : Icons.play_arrow),
-        label: Text(_probando ? 'Parar la pista' : 'Oír la pista'),
-      ),
     ),
     const SizedBox(height: 12),
     if (aviso case final aviso?)
@@ -214,8 +208,12 @@ abstract class EstadoDeEntrenamiento<T extends PantallaDeEntrenamiento>
       _ajustando ? null : widget.voz.video(widget.perfil.pista);
 
   @override
-  Widget build(BuildContext context) {
-    final c = Colores.de(context);
+  Widget build(BuildContext context) => PantallaEncendida(
+    activa: momento == Momento.rapeando,
+    child: _pantalla(Colores.de(context)),
+  );
+
+  Widget _pantalla(Colores c) {
     final rapeando = momento == Momento.rapeando;
     final presentacion = momento == Momento.presentacion;
     return PopScope(

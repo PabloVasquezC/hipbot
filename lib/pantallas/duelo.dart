@@ -9,6 +9,7 @@ import '../duelo/cabina.dart';
 import '../duelo/compases.dart';
 import '../duelo/duelo.dart';
 import '../duelo/enlace.dart';
+import '../pantalla_encendida/pantalla_encendida.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
@@ -217,8 +218,14 @@ class _PantallaDueloState extends State<PantallaDuelo> {
   TextStyle _cuerpo(Colores c) =>
       TextStyle(fontSize: 16, height: 1.45, color: c.tinta);
 
+  // En la sala también: si el teléfono se bloquea, se corta la conexión.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PantallaEncendida(
+    activa: _duelo != null && _duelo!.paso != Paso.fin,
+    child: _pantalla(),
+  );
+
+  Widget _pantalla() {
     final duelo = _duelo;
     final batalla = duelo?.paso == Paso.batalla;
     final t = batalla ? duelo!.tramo ?? duelo.siguiente : null;

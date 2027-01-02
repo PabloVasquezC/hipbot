@@ -44,6 +44,30 @@ const _enlaces = {
   'yo', //
 };
 
+/// Palabras con que suele empezar un verso, sin tildes.
+const _abren = {
+  'yo',
+  'tu',
+  'mi',
+  'te',
+  'me',
+  'no',
+  'si',
+  'y',
+  'pero',
+  'por',
+  'porque',
+  'cuando',
+  'vengo',
+  'soy',
+  'hoy',
+  'aqui',
+  'nunca',
+  'ni',
+  'que',
+  'con', //
+};
+
 /// Las líneas de [texto] tal como están escritas.
 List<String> lineasDe(String texto) => [
   for (final l in texto.split('\n'))
@@ -81,7 +105,7 @@ List<String> partirVersos(String texto, {int? lineas}) {
     if (!seguir) break;
     partes[i]++;
   }
-  return [for (final (i, t) in trozos.indexed) ..._cortar(t, partes[i])];
+  return [for (final (i, t) in trozos.indexed) ..._cortar(t, partes[i]).versos];
 }
 
 /// Separa en [lineas] versos lo que se rapeó hablando. Los renglones son
@@ -95,68 +119,121 @@ List<String> partirDictado(String texto, int lineas) {
     van += t.split(RegExp(r'\s+')).length;
     pausas.add(van - 1);
   }
-  return _cortar(trozos.join(' '), min(lineas, van), pausas: pausas);
+  return _cortar(trozos.join(' '), min(lineas, van), pausas: pausas).versos;
 }
 
-/// Lo que demora el micrófono en entregar una palabra ya dicha, en compases. Se
-/// mide con la primera del turno, que suele decirse apenas empieza.
-double _atraso(List<double> llegadas) =>
-    llegadas.isEmpty ? 0.2 : (llegadas.first - 0.13).clamp(0.05, 0.45);
+/// Cómo va el usuario sobre la pista: cuándo entra, con la demora del micrófono, y
+/// cuántos compases le toma cada línea. [castigo] son los puntos que pierde por
+/// ser poco común.
+typedef _Paso = ({double entra, double dura, double castigo});
 
-/// Separa lo rapeado sobre la pista en [lineas] versos, uno por compás.
-///
-/// [llegadas] dice en qué compás del turno se oyó cada palabra. Las líneas que
-/// ya se contestaron vienen en [fijas] y no se vuelven a repartir. Si el usuario
-/// todavía rapea, [ahora] es el compás en que va y lo que siga a la última línea
-/// queda afuera.
-List<String> partirATiempo(
+typedef _Corte = ({List<String> versos, double puntos, _Paso paso});
+
+const _Paso _aTiempo = (entra: 0, dura: 1, castigo: 0);
+
+/// Los pasos posibles para quien parece haber entrado en [entrada]. Nadie rapea
+/// como un metrónomo: se puede entrar tarde, o ir más lento que la pista.
+List<_Paso> _pasos(double entrada) => [
+  for (var e = -4; e <= 4; e++)
+    if (entrada + 0.05 * e > 0)
+      for (var d = -3; d <= 4; d++)
+        (
+          entra: entrada + 0.05 * e,
+          dura: 1 + 0.05 * d,
+          castigo: 1.5 * e * e + 3.75 * d * d,
+        ),
+];
+
+/// Separa lo rapeado sobre la pista en [lineas] versos, cerca de un compás cada
+/// uno. [llegadas] dice en qué compás del turno se oyó cada palabra.
+List<String> partirATiempo(String texto, List<double> llegadas, int lineas) =>
+    _partir(texto, llegadas, lineas).versos;
+
+/// Las líneas que ya completó el usuario cuando va en el compás [ahora], y
+/// cuántas de las primeras se pueden contestar sin miedo a que cambien.
+({List<String> lineas, int seguras}) lineasEnVivo(
+  String texto,
+  List<double> llegadas,
+  double ahora,
+) {
+  final van = _completas(llegadas, ahora);
+  if (van < 1) return (lineas: const [], seguras: 0);
+  final corte = _partir(texto, llegadas, van, ahora: ahora);
+  if (corte.versos.length < van) return (lineas: corte.versos, seguras: 0);
+  var palabra = 0, seguras = 0;
+  for (final (i, v) in corte.versos.indexed) {
+    palabra += v.split(' ').length;
+    // Es segura si terminar esa línea en cualquier otra palabra suena peor.
+    final otro = _partir(
+      texto,
+      llegadas,
+      van,
+      ahora: ahora,
+      veto: (i + 1, palabra),
+    );
+    if (corte.puntos - otro.puntos < 10) break;
+    seguras++;
+  }
+  return (lineas: corte.versos, seguras: seguras);
+}
+
+/// En qué compás terminará el usuario su línea número [lineas], si sigue como va
+/// en [ahora].
+double terminara(
+  String texto,
+  List<double> llegadas,
+  int lineas,
+  double ahora,
+) {
+  if (llegadas.isEmpty) return lineas.toDouble();
+  final van = _completas(llegadas, ahora).clamp(1, lineas);
+  final paso = _partir(texto, llegadas, van, ahora: ahora).paso;
+  // La voz termina antes: ese corte trae la demora del micrófono y el respiro.
+  return paso.entra + lineas * paso.dura - 0.3;
+}
+
+/// Cuándo empezó el usuario, con la demora del micrófono. La primera palabra
+/// suele decirse apenas empieza.
+double _entrada(List<double> llegadas) =>
+    llegadas.isEmpty ? 0.2 : (llegadas.first - 0.13).clamp(0.05, 1.5);
+
+int _completas(List<double> llegadas, double ahora) =>
+    llegadas.isEmpty ? 0 : (ahora - _entrada(llegadas) + 0.1).floor();
+
+/// Con [ahora], el usuario todavía rapea y lo que siga a la última línea queda
+/// afuera. [veto] es un corte prohibido, ver [_cortar].
+_Corte _partir(
   String texto,
   List<double> llegadas,
   int lineas, {
-  List<String> fijas = const [],
   double? ahora,
+  (int, int)? veto,
 }) {
   final ps = [for (final l in lineasDe(texto)) ...l.split(RegExp(r'\s+'))];
-  // El reconocimiento corrige palabras: se busca dónde quedó cada línea fija.
-  var desde = 0;
-  final salida = <String>[];
-  for (final fija in fijas) {
-    final suyas = fija.split(' ');
-    var hasta = desde + suyas.length;
-    for (final salto in const [0, -1, 1, -2, 2, -3, 3]) {
-      final i = hasta + salto;
-      if (i > desde && i <= ps.length && ps[i - 1] == suyas.last) {
-        hasta = i;
-        break;
-      }
-    }
-    hasta = min(hasta, ps.length);
-    // Si la última versión ya no la trae, vale lo que se contestó.
-    salida.add(hasta > desde ? ps.sublist(desde, hasta).join(' ') : fija);
-    desde = hasta;
+  if (ps.isEmpty || lineas < 1) {
+    return (versos: const [], puntos: 0, paso: _aTiempo);
   }
-  final atraso = _atraso(llegadas);
-  final resto = ps.sublist(desde);
-  final faltan = min(lineas - fijas.length, resto.length);
-  if (faltan < 1) return salida;
   double llega(int i) => i < llegadas.length
       ? llegadas[i]
       : llegadas.isEmpty
       ? lineas.toDouble()
       : llegadas.last;
-  return [
-    ...salida,
-    ..._cortar(
-      resto.join(' '),
-      faltan,
-      abierto: ahora != null,
-      desfase: (palabra, verso) {
-        final i = desde + palabra;
-        final siguiente = i < ps.length ? llega(i) : ahora ?? lineas + atraso;
-        return (llega(i - 1) + siguiente) / 2 - atraso - (fijas.length + verso);
-      },
-    ),
-  ];
+  return _cortar(
+    ps.join(' '),
+    min(lineas, ps.length),
+    abierto: ahora != null,
+    veto: veto,
+    pasos: _pasos(_entrada(llegadas)),
+    respiros: [
+      for (var i = 1; i <= ps.length; i++)
+        i < ps.length
+            ? (llega(i - 1), llega(i))
+            // Tras la última palabra no hay otra que diga dónde terminó.
+            : ahora == null
+            ? null
+            : (llega(i - 1), max(ahora, llega(i - 1))),
+    ],
+  );
 }
 
 /// Cuántos versos se rapearon en formato libre. Con la pista cada uno ocupa un
@@ -178,18 +255,24 @@ int contarVersos(String texto, double? compases) {
 /// Corta [texto] en [n] versos parejos, buscando que terminen en rima o en una
 /// de las [pausas], que son lugares de palabras.
 ///
-/// [desfase] dice a cuántos compases de su lugar queda el corte número `verso`
-/// si va tras esa cantidad de palabras. Un texto [abierto] puede dejar palabras
-/// afuera: son del verso que sigue.
-List<String> _cortar(
+/// Sobre la pista, [respiros] dice en qué compás llegó cada palabra y la que
+/// sigue. Se prueba cada uno de los [pasos] y queda el que mejor explica las
+/// rimas y los silencios. Un texto [abierto] puede dejar palabras afuera: son del
+/// verso que sigue. Con un [veto], ese verso no puede terminar tras esa cantidad
+/// de palabras.
+_Corte _cortar(
   String texto,
   int n, {
   Set<int> pausas = const {},
   bool abierto = false,
-  double Function(int palabra, int verso)? desfase,
+  List<_Paso> pasos = const [_aTiempo],
+  List<(double, double)?>? respiros,
+  (int, int)? veto,
 }) {
   final ps = texto.split(RegExp(r'\s+'));
-  if (n == 1 && !abierto || ps.length < n) return [texto];
+  if (n == 1 && !abierto || ps.length < n) {
+    return (versos: [texto], puntos: 0, paso: pasos.first);
+  }
 
   // Las sílabas que van hasta cada palabra.
   final hasta = [0];
@@ -217,6 +300,12 @@ List<String> _cortar(
     if (pausas.contains(i)) puntos += 14;
     final clave = claves[i];
     if (clave == null) return puntos - 25;
+    if (respiros != null && i + 1 < ps.length) {
+      // Un silencio, o una palabra con que suelen empezar los versos.
+      final (llega, sigue) = respiros[i]!;
+      puntos += 15 * min(0.4, sigue - llega);
+      if (_abren.contains(sinMarcas(ps[i + 1]))) puntos += 2;
+    }
     for (var j = 0; j < ps.length; j++) {
       final lejos = (hasta[j + 1] - hasta[i + 1]).abs();
       if (j != i &&
@@ -231,45 +320,57 @@ List<String> _cortar(
 
   final cierres = [for (var i = 0; i < ps.length; i++) cierre(i)];
 
-  // mejor[j]: puntos de cortar las primeras j palabras en k versos.
-  var mejor = [
-    0.0,
-    for (var i = 0; i < ps.length; i++) double.negativeInfinity,
-  ];
-  final cortes = <List<int>>[];
-  for (var k = 1; k <= n; k++) {
-    final nuevo = List.filled(ps.length + 1, double.negativeInfinity);
-    final desde = List.filled(ps.length + 1, 0);
-    for (var j = k; j <= ps.length; j++) {
-      for (var i = k - 1; i < j; i++) {
-        final desvio = hasta[j] - hasta[i] - ideal;
-        var puntos = mejor[i] + cierres[j - 1];
-        if (desfase == null) {
-          puntos -= desvio * desvio;
-        } else {
-          final d = desfase(j, k);
-          puntos -= 60 * d * d + (abierto ? 0 : 0.6 * desvio * desvio);
+  // Cuánto pesa que los versos queden parejos.
+  final parejo = abierto && respiros != null ? 0 : 1;
+  var record = double.negativeInfinity;
+  var suyo = pasos.first;
+  var versos = <String>[];
+  for (final paso in pasos) {
+    // mejor[j]: puntos de cortar las primeras j palabras en k versos.
+    var mejor = [
+      0.0,
+      for (var i = 0; i < ps.length; i++) double.negativeInfinity,
+    ];
+    final cortes = <List<int>>[];
+    for (var k = 1; k <= n; k++) {
+      final toca = paso.entra + k * paso.dura;
+      final nuevo = List.filled(ps.length + 1, double.negativeInfinity);
+      final desde = List.filled(ps.length + 1, 0);
+      for (var j = k; j <= ps.length; j++) {
+        if (veto == (k, j)) continue;
+        var suyos = cierres[j - 1];
+        if (respiros?[j - 1] case (final llega, final sigue)) {
+          final lejos = (llega + sigue) / 2 - toca;
+          suyos -= 60 * lejos * lejos;
         }
-        if (puntos <= nuevo[j]) continue;
-        nuevo[j] = puntos;
-        desde[j] = i;
+        for (var i = k - 1; i < j; i++) {
+          final desvio = hasta[j] - hasta[i] - ideal;
+          final puntos = mejor[i] + suyos - parejo * desvio * desvio;
+          if (puntos <= nuevo[j]) continue;
+          nuevo[j] = puntos;
+          desde[j] = i;
+        }
+      }
+      mejor = nuevo;
+      cortes.add(desde);
+    }
+    var fin = ps.length;
+    if (abierto) {
+      for (var j = n; j < ps.length; j++) {
+        if (mejor[j] > mejor[fin]) fin = j;
       }
     }
-    mejor = nuevo;
-    cortes.add(desde);
-  }
-  final versos = <String>[];
-  var fin = ps.length;
-  if (abierto) {
-    for (var j = n; j < ps.length; j++) {
-      if (mejor[j] > mejor[fin]) fin = j;
+    final puntos = mejor[fin] - paso.castigo;
+    if (puntos <= record) continue;
+    record = puntos;
+    suyo = paso;
+    versos = [];
+    for (final desde in cortes.reversed) {
+      versos.add(ps.sublist(desde[fin], fin).join(' '));
+      fin = desde[fin];
     }
   }
-  for (final desde in cortes.reversed) {
-    versos.add(ps.sublist(desde[fin], fin).join(' '));
-    fin = desde[fin];
-  }
-  return versos.reversed.toList();
+  return (versos: versos.reversed.toList(), puntos: record, paso: suyo);
 }
 
 /// A qué línea del usuario le rima cada una de las [largo] líneas del bot.

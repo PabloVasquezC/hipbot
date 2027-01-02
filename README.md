@@ -15,15 +15,25 @@ a su propio servicio (Google o Apple) y necesitar internet.
   son 4 u 8 por turno, y la batalla termina al completar las pasadas elegidas.
   En el modo Concepto los dos rapean sobre un tema, y en Objetos meten en sus versos los
   que salen en cada turno (`lib/cerebro/temas.dart`).
+  La llevan una host, un DJ y tres jueces, en el lugar que se elija
+  (`lib/evento/evento.dart`). Al terminar las pasadas, o cuando el usuario lo pide en el
+  formato libre, cada juez vota por una sola cosa: cuánto riman los cierres, qué recursos
+  se usaron o cuán parejos miden los versos (`lib/cerebro/jurado.dart`). Con los mismos
+  votos hay réplica, y se juzga solo lo nuevo.
 - **1 contra 1** (`lib/duelo/`, se abre desde Batalla): dos personas, cada una en su
   teléfono, solas o con su bot. Ver «Duelo en tiempo real».
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
+- **Pantalla encendida** (`lib/pantalla_encendida/`): quien rapea no toca el teléfono, así
+  que `PantallaEncendida` impide que se bloquee. Envuelve toda pantalla donde se rapee.
 - **Entrena** (`lib/entrena/`): practicar sin rival, hablando o escribiendo, sobre la
-  pista elegida. En **Calza la rima** (`calza.dart`) bajan terminaciones por cinco
-  carriles, uno por vocal, y hay que decir una palabra que rime cuando tocan la línea.
-  Para sumar una terminación, agrégala a `terminaciones` con tres ejemplos.
+  pista elegida. En **Calza la rima** (`calza.dart`) bajan retos hasta una línea y
+  hay que cumplirlos a tiempo: terminaciones, cada una en el carril de su vocal, y
+  recursos que cruzan la pista (antítesis, aliteración, símil, esdrújula, anagrama y
+  medida). Todos están en `retos.dart`, con ejemplos que las pruebas revisan. Para sumar
+  otro tipo, crea una clase `Recurso` y agrégala a `recursosDelJuego`. La ficha espera en la
+  línea lo que demora el micrófono en entregar la palabra, y esa demora se descuenta.
   En **Minuto libre** (`minuto.dart`) se rapea de corrido y al final se separan los
   versos, se pintan, se puntúan con las mismas reglas de la batalla y se dice qué practicar.
   `sesion.dart` lleva la pista, el micrófono y el reloj de los dos: otro entrenamiento
@@ -34,6 +44,13 @@ a su propio servicio (Google o Apple) y necesitar internet.
   (`lib/cerebro/taller.dart`). Para sumar una lección, agrégala a la lista `lecciones`.
   Desde ahí se abre **Colorea tus rimas** (`lib/pantallas/colorear.dart`): pegas una letra
   y la app pinta lo que rima.
+- **Compartir imagen** (`lib/imagen/`): de la batalla, Minuto libre, Colorea tus rimas y
+  las rimas guardadas sale una imagen con la letra pintada, sin botones. `lamina.dart` la
+  dibuja y `entrega.dart` la comparte o la descarga. Antes se
+  eligen las líneas que van. Desde la web no se puede publicar directo en Instagram: en el
+  teléfono se llega por el menú de compartir y en el computador se descarga y se abre
+  Instagram; en Android la app instalada sí lo abre con la imagen puesta. Para ofrecerla en otra pantalla, usa
+  el botón `Compartir` (`lib/widgets/compartir.dart`).
 - **Mi perfil** (`lib/perfil/perfil.dart`): nombre de MC, progreso, estrellas y rimas guardadas.
   Todo queda en el dispositivo, con `shared_preferences`.
 - **Comunidad** (`lib/comunidad/`, se abre desde Mi perfil): leer y publicar rimas propias
@@ -54,9 +71,23 @@ equipo en Signing & Capabilities y ejecuta `flutter run`.
 El APK de release se firma con la clave de depuración. Antes de publicar en Google
 Play hay que configurar una clave propia en `android/app/build.gradle.kts`.
 
-## Versión web para probar
+## La web
 
-Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio.
+Vercel compila `main` con `herramientas/compilar_web.sh` cada vez que hay un cambio:
+
+- https://hipbot.vercel.app es la portada, hecha en React (`portada/`): presenta la app
+  y lleva a ella.
+- https://hipbot.vercel.app/app/ es la app de Flutter, para probarla.
+
+Las imágenes, las fuentes y el léxico de la portada salen de `assets`; los textos de
+rivales, etapas y lecciones los escribe `herramientas/contenido_portada.dart`, y la
+batalla usa el cerebro de la app pasado a JavaScript (`lib/cerebro/para_la_web.dart`).
+Cuando la app esté en Google Play, basta con poner su enlace en `portada/src/enlaces.ts`.
+
+Para verla completa: `bash herramientas/compilar_web.sh` y después
+`python3 -m http.server -d build/web`. Para trabajar en ella, tras compilar una vez:
+`cd portada && npm run dev` (ahí no suenan las pistas ni abre la app).
+
 Al subir la versión de Flutter, actualiza también `VERSION` en ese archivo.
 
 ## Servidor
@@ -130,6 +161,8 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
   Blender y `herramientas/luces_raperos.py` deja las imágenes en `assets/escena`. Las
   caras son inventadas: mezclan rasgos del modelo humano de
   [MakeHuman](http://www.makehumancommunity.org) (CC0).
+- Los personajes llevan el ritmo solo con la cabeza. `lib/widgets/figura.dart` pone la
+  imagen sobre una malla que se dobla en el cuello, así que no hace falta otra imagen.
 - La pista no cambia de volumen en toda la batalla. En 4x4 y 8x8 el turno lo mide el
   reloj: un compás por línea. En libre lo cierra una pausa larga, y los compases dicen
   cuántos versos fueron. La cuenta («3, 2, 1, ¡tiempo!») suena solo al principio:
@@ -159,6 +192,9 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
   la web. Sus condiciones piden que el video se vea, sin nada encima, y no dejan sacar el
   audio: el pulso lo marca el usuario. La voz sigue el reloj del video. Si el video se
   corta o vuelve a empezar, el compás se pierde un momento.
+  Al abrir la app un video no queda puesto: se elige de «Tus pistas guardadas».
+- La pista elegida se ve en una tornamesa (`lib/widgets/tornamesa.dart`), que se hace con
+  `herramientas/crear_tornamesa.py`. El vinilo de un video lleva su miniatura.
 - La voz es [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), con licencia Apache
   2.0. `herramientas/bajar_voz.sh` baja el modelo (90 MB) al desplegar.
 

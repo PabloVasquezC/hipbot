@@ -8,6 +8,7 @@ import 'package:hipbot/cerebro/estrofa.dart';
 import 'package:hipbot/duelo/compases.dart';
 import 'package:hipbot/duelo/duelo.dart';
 import 'package:hipbot/duelo/sonido.dart';
+import 'package:hipbot/pantalla_encendida/pantalla_encendida.dart';
 import 'package:hipbot/pantallas/duelo.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/tema.dart';
@@ -380,6 +381,10 @@ void main() {
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({});
     final perfil = await Perfil.abrir();
+    final encendida = <bool>[];
+    final original = PantallaEncendida.encender;
+    PantallaEncendida.encender = (si) async => encendida.add(si);
+    addTearDown(() => PantallaEncendida.encender = original);
     DateTime ahora() => t.binding.clock.now();
     final red = RedFalsa(ahora);
     await t.pumpWidget(
@@ -432,9 +437,11 @@ void main() {
     await pasar(70);
     expect(otro.paso, Paso.batalla);
     expect(find.text('Cortar la batalla'), findsOneWidget);
+    expect(encendida, [true]);
     expect(t.takeException(), isNull);
     await pasar(1200);
     expect(find.text('Se acabó la batalla'), findsOneWidget);
+    expect(encendida, [true, false]);
     await t.tap(find.text('Revancha'));
     await pasar(5);
     expect(find.text('Ana contra Beto'), findsOneWidget);
