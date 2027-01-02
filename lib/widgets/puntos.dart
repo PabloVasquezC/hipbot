@@ -79,6 +79,7 @@ class Puntos extends StatelessWidget {
                               color: c.tinta,
                             ),
                             tramos: colores.elementAtOrNull(i) ?? const [],
+                            marcas: marcasDe(puntajes, i),
                           ),
                         ),
                         Text(

@@ -141,6 +141,12 @@ true en `mcs`. Las palabras que no se publican están en `privado.vetadas`.
    `lib/cerebro/puntaje.dart` da puntos a cada verso, del usuario y del rival, y guarda
    el motivo de cada uno. Solo suma lo que se comprueba en el texto; las antítesis salen
    de la lista de `lib/cerebro/opuestos.dart`.
+   `lib/cerebro/trucos.dart` reconoce los recursos que cruzan varios versos: paronomasia
+   (piso, paso, peso), doble sentido, retruécano, comparación y derivación. El doble
+   sentido solo sale de una lista de palabras con dos significados y las pistas que los
+   delatan; para sumar otra, agrega un renglón a `_sentidos`. `Verso(marcas:)` pone un
+   fondo detrás de las palabras de un recurso, y `SellosDeTrucos` muestra su nombre y lo
+   explica.
 3. `lib/cerebro/recursos.dart` contiene los recursos literarios. Cada uno propone
    respuestas con un puntaje. Hoy existen `Rima` y `RimaEsdrujula`; antítesis, calambur y anagrama se
    suman creando otra clase `Recurso` y agregándola a la lista `recursos`.

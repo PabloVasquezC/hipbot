@@ -343,6 +343,31 @@ void main() {
       expect(perfil.marca(marcaDeMinuto(30)), puntos);
     });
 
+    testWidgets('los recursos se señalan en la letra y se explican', (t) async {
+      await abrir(t, 'Minuto libre');
+      await tocar(t, 'Escribiendo');
+      await tocar(t, 'Empezar');
+      await correr(t, 4);
+      await t.enterText(
+        find.byType(TextField),
+        'voy paso a paso por mi piso\npese al peso de lo que pasa',
+      );
+      await t.tap(find.text('Terminar y ver mi puntaje'));
+      await t.pumpAndSettle();
+      final versos = t.widgetList<Verso>(find.byType(Verso)).toList();
+      expect(versos.every((v) => v.marcas.isNotEmpty), isTrue);
+      final sello = find.widgetWithText(ActionChip, 'Paronomasia');
+      await Scrollable.ensureVisible(t.element(sello), alignment: 0.5);
+      await t.pumpAndSettle();
+      await t.tap(sello);
+      await t.pumpAndSettle();
+      expect(find.textContaining('suenan casi igual'), findsOneWidget);
+      expect(find.textContaining('«piso»'), findsOneWidget);
+      await t.tap(find.text('Ver la lección'));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Volver a tu letra'), findsOneWidget);
+    });
+
     testWidgets('sin voz ni permiso vuelve al comienzo y explica', (t) async {
       await abrir(t, 'Minuto libre');
       voz.sinPermiso = Falla.permiso;
