@@ -255,13 +255,15 @@ class _PintorFigura extends CustomPainter {
       textureCoordinates: _enLaImagen,
       indices: _triangulos,
     );
-    canvas.drawVertices(malla, BlendMode.dst, _pincel(cuerpo));
+    // Con `dst`, Android y iPhone cierran la app al dibujar una malla sin
+    // colores propios. En la web los dos modos se ven igual.
+    canvas.drawVertices(malla, BlendMode.src, _pincel(cuerpo));
     final boca = this.boca;
     final abierta = abre?.call() ?? 0;
     if (boca != null && abierta > 0) {
       canvas.drawVertices(
         malla,
-        BlendMode.dst,
+        BlendMode.src,
         _pincel(boca)..color = Color.fromRGBO(0, 0, 0, abierta),
       );
     }
