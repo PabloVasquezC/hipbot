@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../cerebro/cerebro.dart';
+import '../cerebro/compases.dart';
 import '../cerebro/estrofa.dart';
 import '../cerebro/fonetica.dart';
 import '../cerebro/jurado.dart';
@@ -1684,7 +1685,7 @@ class _TurnoVista extends StatelessWidget {
               tramos: colores(i),
               marcas: puntajes == null ? const [] : marcasDe(puntajes.$1, i),
             ),
-        ]),
+        ], pausasDeEstrofa(turno.lineas)),
         const SizedBox(height: 14),
         Divider(height: 1, color: c.borde),
         _Quien(
@@ -1728,7 +1729,7 @@ class _TurnoVista extends StatelessWidget {
                         ? const []
                         : marcasDe(puntajes.$2, i),
                   ),
-              ]),
+              ], pausasDeEstrofa([for (final v in r.versos) v.texto])),
             ),
           },
         ),
@@ -1767,11 +1768,13 @@ class _TurnoVista extends StatelessWidget {
         turno.lineas,
         r.colores.take(mias).toList(),
         quien: nombre.isEmpty ? Lamina.yo : nombre,
+        pausas: pausasDeEstrofa(turno.lineas),
       ),
       Estrofa(
         [for (final v in r.versos) v.texto],
         r.colores.skip(mias).toList(),
         quien: rival,
+        pausas: pausasDeEstrofa([for (final v in r.versos) v.texto]),
       ),
     ], titulo: nombre.isEmpty ? 'Contra $rival' : '$nombre contra $rival');
   }
@@ -1804,15 +1807,29 @@ class _Quien extends StatelessWidget {
 /// Los versos de un turno, uno debajo del otro. El espacio entre ellos los
 /// distingue de un verso largo que ocupa dos renglones.
 class _Estrofa extends StatelessWidget {
-  const _Estrofa(this.versos);
+  const _Estrofa(this.versos, this.pausas);
 
   final List<Widget> versos;
+
+  /// Los versos que abren otra estrofa.
+  final Set<int> pausas;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
-    spacing: 8,
-    children: versos,
+    children: [
+      for (final (i, v) in versos.indexed)
+        Padding(
+          padding: EdgeInsets.only(
+            top: i == 0
+                ? 0
+                : pausas.contains(i)
+                ? 24
+                : 8,
+          ),
+          child: v,
+        ),
+    ],
   );
 }

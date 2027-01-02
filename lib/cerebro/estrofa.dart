@@ -26,7 +26,7 @@ const _versoLargo = 17;
 const _versoCorto = 5;
 
 /// Palabras que nunca cierran un verso, sin tildes.
-const _enlaces = {
+const enlaces = {
   'a', 'al', 'ante', 'aunque', 'como', 'con', 'cuando', 'de', 'del', 'desde',
   'donde', 'e', 'el', 'en', 'entre', 'es', 'esta', 'este', 'hasta', 'la',
   'las', 'le', 'les', 'lo', 'los', 'me', 'mi', 'mis', 'muy', 'ni', 'no',
@@ -44,6 +44,18 @@ const _enlaces = {
   'y',
   'yo', //
 };
+
+/// Verbos que casi siempre piden algo después, sin tildes: cortar ahí deja la
+/// frase colgando.
+const _piden = {
+  'tiene', 'tienen', 'tienes', 'tengo', 'tenia', 'hay', 'quiero', 'quiere',
+  'quieres', 'quieren', 'puedo', 'puede', 'puedes', 'pueden', 'voy', 'va',
+  'vas', 'van', 'estoy', 'estas', 'estan', 'eres', 'somos', 'fue', 'era', 'he',
+  'ha', 'has', 'han', 'hemos', 'todo', 'cada', 'esa', 'ese', 'nuestro', //
+};
+
+/// Palabras que siguen la frase anterior, sin tildes: rara vez abren un verso.
+const _siguen = {'de', 'del', 'al', 'a'};
 
 /// Palabras con que suele empezar un verso, sin tildes.
 const _abren = {
@@ -253,6 +265,35 @@ int contarVersos(String texto, double? compases) {
   return max(1, min(cuenta, silabas ~/ _versoCorto));
 }
 
+/// Qué tan bien termina un verso en la palabra [i] de [ps]: suma si rima con otro
+/// final cercano o si hay un signo, y resta si la frase queda colgando. [hasta]
+/// son las sílabas que van antes de cada palabra, e [ideal] las de un verso.
+double cierreDeVerso(List<String> ps, int i, List<int> hasta, double ideal) {
+  String limpia(String p) => sinMarcas(palabras(p).lastOrNull ?? '');
+  var puntos = 0.0;
+  if (RegExp(r'[,.;:!?]$').hasMatch(ps[i])) puntos += 12;
+  final suya = limpia(ps[i]);
+  if (suya.isEmpty || enlaces.contains(suya)) return puntos - 25;
+  if (_piden.contains(suya)) puntos -= 10;
+  if (i + 1 < ps.length) {
+    final sigue = limpia(ps[i + 1]);
+    if (_siguen.contains(sigue)) puntos -= 8;
+    if (_abren.contains(sigue)) puntos += 2;
+  }
+  final sonido = analizar(palabras(ps[i]).last);
+  var rima = 0.0;
+  for (var j = 0; j < ps.length; j++) {
+    final lejos = (hasta[j + 1] - hasta[i + 1]).abs();
+    if (j == i || lejos <= ideal / 2 || lejos >= ideal * 2.6) continue;
+    final otra = limpia(ps[j]);
+    if (otra.isEmpty || otra == suya || enlaces.contains(otra)) continue;
+    final suena = analizar(palabras(ps[j]).last);
+    if (suena.consonante == sonido.consonante) return puntos + 15;
+    if (suena.asonante == sonido.asonante) rima = 5;
+  }
+  return puntos + rima;
+}
+
 /// Corta [texto] en [n] versos parejos, buscando que terminen en rima o en una
 /// de las [pausas], que son lugares de palabras.
 ///
@@ -286,35 +327,12 @@ _Corte _cortar(
   }
   final ideal = hasta.last / n;
 
-  final claves = [
-    for (final p in ps)
-      switch (palabras(p)) {
-        [..., final ultima] when !_enlaces.contains(sinMarcas(ultima)) =>
-          analizar(ultima).consonante,
-        _ => null,
-      },
-  ];
   // Qué tan bien termina un verso en cada palabra.
   double cierre(int i) {
-    var puntos = 0.0;
-    if (RegExp(r'[,.;:!?]$').hasMatch(ps[i])) puntos += 12;
+    var puntos = cierreDeVerso(ps, i, hasta, ideal);
     if (pausas.contains(i)) puntos += 14;
-    final clave = claves[i];
-    if (clave == null) return puntos - 25;
-    if (respiros != null && i + 1 < ps.length) {
-      // Un silencio, o una palabra con que suelen empezar los versos.
-      final (llega, sigue) = respiros[i]!;
+    if (respiros?[i] case (final llega, final sigue) when i + 1 < ps.length) {
       puntos += 15 * min(0.4, sigue - llega);
-      if (_abren.contains(sinMarcas(ps[i + 1]))) puntos += 2;
-    }
-    for (var j = 0; j < ps.length; j++) {
-      final lejos = (hasta[j + 1] - hasta[i + 1]).abs();
-      if (j != i &&
-          claves[j] == clave &&
-          lejos > ideal / 2 &&
-          lejos < ideal * 2.6) {
-        return puntos + 15;
-      }
     }
     return puntos;
   }

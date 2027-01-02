@@ -8,13 +8,16 @@ import '../widgets/verso.dart';
 
 /// Los versos seguidos de una misma voz, con lo que se pinta en cada uno.
 class Estrofa {
-  const Estrofa(this.lineas, this.tramos, {this.quien});
+  const Estrofa(this.lineas, this.tramos, {this.quien, this.pausas = const {}});
 
   final List<String> lineas;
   final List<List<Tramo>> tramos;
 
   /// De quién es, si en la lámina hay más de una voz.
   final String? quien;
+
+  /// Los versos que llevan un espacio antes, porque abren una estrofa.
+  final Set<int> pausas;
 }
 
 /// La imagen que se comparte: la letra con sus colores sobre la tarima, sin
@@ -44,12 +47,19 @@ class Lamina extends StatelessWidget {
           [for (final i in suyas) e.lineas[i]],
           [for (final i in suyas) e.tramos.elementAtOrNull(i) ?? const []],
           quien: e.quien,
+          pausas: {
+            for (var j = 1; j < suyas.length; j++)
+              // También si el que abría la estrofa no viene.
+              if (e.pausas.any((p) => p > suyas[j - 1] && p <= suyas[j])) j,
+          },
         ),
       );
     }
-    if (quedan case [Estrofa(:final lineas, :final tramos, :final quien?)]) {
+    if (quedan case [
+      Estrofa(:final lineas, :final tramos, :final quien?, :final pausas),
+    ]) {
       return Lamina([
-        Estrofa(lineas, tramos),
+        Estrofa(lineas, tramos, pausas: pausas),
       ], titulo: quien == yo ? '' : quien);
     }
     return Lamina(quedan, titulo: titulo);
@@ -89,6 +99,7 @@ class Lamina extends StatelessWidget {
     for (final e in estrofas) {
       if (e.quien != null) total += _altoDeQuien;
       total += _entreVersos(tamano) * (e.lineas.length - 1);
+      total += _entreEstrofas * e.pausas.length;
       for (final linea in e.lineas) {
         final p = TextPainter(
           text: TextSpan(text: linea, style: _letra(Colors.white, tamano)),
@@ -230,7 +241,11 @@ class Lamina extends StatelessWidget {
         ),
       for (final (i, linea) in e.lineas.indexed)
         Padding(
-          padding: EdgeInsets.only(top: i == 0 ? 0 : _entreVersos(tamano)),
+          padding: EdgeInsets.only(
+            top:
+                (i == 0 ? 0 : _entreVersos(tamano)) +
+                (e.pausas.contains(i) ? _entreEstrofas : 0),
+          ),
           child: Verso(
             linea,
             estilo: _letra(c.tinta, tamano),

@@ -192,15 +192,15 @@ void main() {
 
   group('el análisis', () {
     test('los compases en silencio no cuentan como versos', () {
-      const uno = 'soy el rey de toda la calle';
-      const dos = 'cuido siempre cada detalle';
+      const uno = 'Soy el rey de toda la calle';
+      const dos = 'Cuido siempre cada detalle';
       final llegadas = [
         for (var i = 0; i < 7; i++) 0.2 + i * 0.1,
         // Cuatro compases callado.
         for (var i = 0; i < 4; i++) 5.2 + i * 0.2,
       ];
-      expect(partirMinuto('$uno\n$dos', llegadas), [uno, dos]);
-      expect(partirMinuto('  ', const []), isEmpty);
+      expect(partirMinuto('$uno\n$dos', llegadas).versos, [uno, dos]);
+      expect(partirMinuto('  ', const []).versos, isEmpty);
     });
 
     test('escrito, cada renglón es un verso', () {
@@ -210,15 +210,15 @@ void main() {
         'pese al peso de lo que pasa',
         'yo sigo escribiendo el destino',
       ];
-      expect(partirMinuto(letra.join('\n'), const []), letra);
+      expect(partirMinuto(letra.join('\n'), const []).versos, letra);
     });
 
     test('un minuto rapeado de corrido se separa por compases', () {
       const versos = [
-        'vengo de la calle con el corazón',
-        'traigo en la garganta toda una canción',
-        'nadie me detiene cuando tomo vuelo',
-        'subo la montaña para ver el cielo',
+        'Vengo de la calle con el corazón',
+        'Traigo en la garganta toda una canción',
+        'Nadie me detiene cuando tomo vuelo',
+        'Subo la montaña para ver el cielo',
       ];
       final llegadas = <double>[];
       for (final (i, v) in versos.indexed) {
@@ -227,7 +227,7 @@ void main() {
           llegadas.add(i + 0.25 + 0.75 * j / (n - 1));
         }
       }
-      expect(partirMinuto(versos.join(' '), llegadas), versos);
+      expect(partirMinuto(versos.join(' '), llegadas).versos, versos);
     });
 
     test('solo riman los versos que están cerca', () {
@@ -339,8 +339,8 @@ void main() {
         [
           // Primero la mejor línea con la que rima, y después la letra.
           for (var i = 0; i < 2; i++) ...[
-            'soy el rey de la calle',
-            'cuido cada detalle',
+            'Soy el rey de la calle',
+            'Cuido cada detalle',
           ],
         ],
       );
