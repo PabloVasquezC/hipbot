@@ -171,7 +171,14 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   late Replica _replica;
 
   /// Las líneas del usuario que ya tienen respuesta.
-  var _fijas = <String>[];
+
+  /// El compás en que entra el rival, y en el que se cierra el micrófono. Se
+  /// corren si el usuario viene atrasado, para no cortarle la última rima.
+  var _entraRival = 0;
+  var _cierra = 0.0;
+
+  /// El rato del turno, en cuartos de compás, en que ya se buscó qué contestar.
+  var _buscado = 0;
 
   /// La respuesta entera, cuando el usuario ya terminó.
   List<Respuesta>? _finales;
@@ -476,7 +483,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     void Function()? alAbrir,
   }) {
     _pararMarcha();
-    _medidas = _formato.lineas ?? 0;
+    _medidas = _entraRival = _formato.lineas ?? 0;
+    _cierra = double.infinity;
     _conCuenta = conCuenta;
     _cantando = false;
     _pulsoRival = null;
@@ -488,14 +496,14 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
 
   void _empezarReplica() {
     _replica = Replica(widget.cerebro, _dicho, _consigna);
-    _fijas = [];
+    _buscado = 0;
     _provisoria = false;
   }
 
   void _seguirPulso(Pulso pulso) {
     _pulso = pulso;
     if (!_marcha.isActive) unawaited(_marcha.start());
-    final faltan = _medidas * _pista.compas - pulso() + 5;
+    final faltan = (_medidas + 1) * _pista.compas - pulso() + 5;
     _tope?.cancel();
     _tope = Timer(Duration(microseconds: (faltan * 1e6).round()), () {
       _tuTurno();
@@ -511,17 +519,30 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     if (_fase == Fase.respondiendo) return;
     if (van >= 0) _tuTurno();
     if (_medidas == 0 || _fase != Fase.escuchando) return;
-    // Las palabras llegan un poco después de dichas.
-    _adelantar((van - 0.5).floor(), van);
-    if (van >= _medidas - 0.5 && !_cantando && _replica.versos.isNotEmpty) {
-      unawaited(_cantar(faltan: _medidas * _pista.compas - pulso()));
+    _adelantar(van);
+    _decidirCierre(van);
+    if (van >= _entraRival - 0.3 && !_cantando && _replica.versos.isNotEmpty) {
+      unawaited(_cantar(faltan: _entraRival * _pista.compas - pulso()));
     }
-    // Se cierra un poco después, por si la rima se estira.
-    if (van >= _medidas + 1 / 16) {
+    if (van >= _cierra) {
       _voz.cerrarVerso();
       _pararMarcha();
       setState(() => _fase = Fase.respondiendo);
       _verAlRival();
+    }
+  }
+
+  /// Poco antes del último golpe, calcula si el usuario alcanza a terminar.
+  void _decidirCierre(double van) {
+    if (_cierra.isFinite || van < _medidas - 0.3) return;
+    final termina = terminara(_oido, _llegadas, _medidas, van);
+    if (termina > _medidas + 0.2) {
+      // Le falta bastante: el rival lo espera un compás, sin perder el pulso.
+      _entraRival = _medidas + 1;
+      _cierra = _entraRival - 0.15;
+    } else {
+      // Si va justo, el rival entra a tiempo y el micrófono sigue otro poco.
+      _cierra = _medidas + (termina > _medidas ? 0.35 : 1 / 16);
     }
   }
 
@@ -551,23 +572,31 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
     _compases.value = null;
   }
 
-  /// Contesta lo que se pueda con las primeras [conocidas] líneas, mientras el
-  /// usuario va en el compás [van]. Para copiar su esquema, cada verso espera a
-  /// que se conozca también la línea que sigue.
-  void _adelantar(int conocidas, double van) {
-    if (conocidas < _replica.versos.length + 2) return;
+  /// Lo que puede demorar en estar lista la voz de un verso, en segundos.
+  static const _demoraDeVoz = 3.0;
+
+  /// Contesta lo que se pueda mientras el usuario va en el compás [van]. Cada
+  /// verso espera a que se conozca también la línea que sigue, para copiar su
+  /// esquema, y a que la suya no vaya a cambiar. Si se acaba el tiempo, el rival
+  /// vuelve sobre la última línea segura.
+  void _adelantar(double van) {
+    final i = _replica.versos.length;
+    final cuarto = (van * 4).floor();
+    if (van < i + 2.5 || cuarto == _buscado) return;
+    if (_medidas > 0 && i >= _medidas) return;
+    _buscado = cuarto;
     if (_oido.isEmpty || widget.cerebro.hayCrisis(_oido)) return;
-    final lineas = partirATiempo(
-      _oido,
-      _llegadas,
-      conocidas,
-      fijas: _fijas,
-      ahora: van,
-    );
-    if (lineas.length < conocidas) return;
+    final (:lineas, :seguras) = lineasEnVivo(_oido, _llegadas, van);
     if (lineas.any((l) => palabras(l).isEmpty)) return;
-    _sumarVerso(lineas, _medidas > 0 ? _medidas : 1 << 20);
-    _fijas = lineas.take(_replica.fijas).toList();
+    if (seguras > i) {
+      _sumarVerso(lineas, _medidas > 0 ? _medidas : 1 << 20);
+      return;
+    }
+    // Sin límite, el rival espera a que el usuario termine.
+    if (_medidas == 0 || lineas.isEmpty) return;
+    final plazo = _entraRival + i - _demoraDeVoz / _pista.compas - 0.25;
+    if (van < plazo) return;
+    _sumarVerso(seguras > 0 ? lineas.take(seguras).toList() : lineas, _medidas);
   }
 
   void _sumarVerso(List<String> lineas, int largo) {
@@ -610,12 +639,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
         _pistaSuena ? hasta.inMicroseconds / 1e6 / _pista.compas : null,
       );
       return _pistaSuena
-          ? partirATiempo(
-              texto,
-              _llegadas,
-              max(cuantas, _fijas.length),
-              fijas: _fijas,
-            )
+          ? partirATiempo(texto, _llegadas, cuantas)
           : partirDictado(texto, cuantas);
     }
 
@@ -632,7 +656,8 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           final cuantas = parcial.trim().split(RegExp(r'\s+')).length;
           final pulso = _pulso;
           var van = pulso == null || _fase == Fase.respondiendo
-              ? _medidas.toDouble()
+              // Lo que llega con el micrófono ya cerrado se dijo al final.
+              ? (_cierra.isFinite ? _cierra + 0.1 : _medidas.toDouble())
               : pulso() / _pista.compas;
           if (_medidas == 0) {
             if (_llegadas.isEmpty) salida = van - 0.23;
@@ -646,7 +671,7 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
           setState(() => _oido = parcial);
           if (_medidas > 0 || !siguio) return;
           if (_provisoria) _empezarReplica();
-          if (_pistaSuena) _adelantar((van - 0.5).floor(), van);
+          if (_pistaSuena) _adelantar(van);
           _quieto?.cancel();
           _quieto = Timer(const Duration(milliseconds: 700), () {
             final lineas = enLibre(_oido);
@@ -666,9 +691,11 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
       return;
     }
     if (ronda != _ronda) return;
-    final texto = verso ?? '';
+    final texto = _cantando && _cierra > _entraRival + 0.1
+        ? sinRival(verso ?? '', _replica.versos.first.texto)
+        : verso ?? '';
     final lineas = _medidas > 0
-        ? partirATiempo(texto, _llegadas, _medidas, fijas: _fijas)
+        ? partirATiempo(texto, _llegadas, _medidas)
         : enLibre(texto);
     if (lineas.isEmpty) {
       return _silencio('No te escuché. Toca el micrófono para seguir.');
