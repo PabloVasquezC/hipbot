@@ -7,6 +7,7 @@ import 'package:hipbot/cerebro/cerebro.dart';
 import 'package:hipbot/cerebro/jurado.dart';
 import 'package:hipbot/evento/evento.dart';
 import 'package:hipbot/main.dart';
+import 'package:hipbot/pantalla_encendida/pantalla_encendida.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/rivales.dart';
@@ -605,9 +606,15 @@ void main() {
     });
 
     testWidgets('cambiar de módulo la detiene', (t) async {
+      final pantalla = <bool>[];
+      final original = PantallaEncendida.encender;
+      PantallaEncendida.encender = (si) async => pantalla.add(si);
+      addTearDown(() => PantallaEncendida.encender = original);
       await empezar(t);
+      expect(pantalla, [true]);
       await t.tap(find.text('Aprende'));
       await t.pumpAndSettle();
+      expect(pantalla, [true, false]);
       expect(voz.pista, isNull);
       expect(voz.verso, isNull);
     });

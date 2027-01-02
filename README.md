@@ -23,6 +23,8 @@ a su propio servicio (Google o Apple) y necesitar internet.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
+- **Pantalla encendida** (`lib/pantalla_encendida/`): quien rapea no toca el teléfono, así
+  que `PantallaEncendida` impide que se bloquee. Envuelve toda pantalla donde se rapee.
 - **Entrena** (`lib/entrena/`): practicar sin rival, hablando o escribiendo, sobre la
   pista elegida. En **Calza la rima** (`calza.dart`) bajan retos hasta una línea y
   hay que cumplirlos a tiempo: terminaciones, cada una en el carril de su vocal, y

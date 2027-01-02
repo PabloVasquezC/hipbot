@@ -9,6 +9,7 @@ import 'package:hipbot/entrena/marcas.dart';
 import 'package:hipbot/entrena/minuto.dart';
 import 'package:hipbot/entrena/retos.dart';
 import 'package:hipbot/main.dart';
+import 'package:hipbot/pantalla_encendida/pantalla_encendida.dart';
 import 'package:hipbot/perfil/perfil.dart';
 import 'package:hipbot/voz/pistas.dart';
 import 'package:hipbot/voz/voz.dart';
@@ -404,6 +405,26 @@ void main() {
         greaterThan(12 * 3),
       );
       expect(voz.verso, isNull);
+    });
+
+    testWidgets('la pantalla no se apaga mientras se rapea', (t) async {
+      final pedidos = <bool>[];
+      final original = PantallaEncendida.encender;
+      PantallaEncendida.encender = (si) async => pedidos.add(si);
+      addTearDown(() => PantallaEncendida.encender = original);
+      await abrir(t, 'Minuto libre');
+      await tocar(t, '30 s');
+      expect(pedidos, isEmpty);
+      await tocar(t, 'Empezar');
+      expect(pedidos, [true]);
+      await correr(t, 25);
+      expect(pedidos, [true]);
+      while (voz.cortes == 0) {
+        await correr(t, 0.1);
+      }
+      voz.verso!.complete('soy el rey de la calle cuido cada detalle');
+      await t.pumpAndSettle();
+      expect(pedidos, [true, false]);
     });
 
     testWidgets('salir a mitad de la pista la apaga', (t) async {

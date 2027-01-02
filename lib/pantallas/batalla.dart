@@ -13,6 +13,7 @@ import '../cerebro/puntaje.dart';
 import '../cerebro/temas.dart';
 import '../evento/evento.dart';
 import '../imagen/lamina.dart';
+import '../pantalla_encendida/pantalla_encendida.dart';
 import '../perfil/perfil.dart';
 import '../tema.dart';
 import '../voz/pistas.dart';
@@ -843,8 +844,12 @@ class _BatallaState extends State<Batalla> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final c = Colores.de(context);
+  Widget build(BuildContext context) => PantallaEncendida(
+    activa: _fase != Fase.texto,
+    child: _pantalla(Colores.de(context)),
+  );
+
+  Widget _pantalla(Colores c) {
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, caja) => Column(
