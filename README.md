@@ -23,10 +23,15 @@ a su propio servicio (Google o Apple) y necesitar internet.
 - **Etapas** (`lib/etapas/etapas.dart`): diez etapas que se abren en orden. Hipbot
   tira una línea y hay que responderla cumpliendo la regla de la etapa, con vidas y,
   en algunas, reloj. Cada reto trae un ejemplo que las pruebas revisan.
+- **Pantalla encendida** (`lib/pantalla_encendida/`): quien rapea no toca el teléfono, así
+  que `PantallaEncendida` impide que se bloquee. Envuelve toda pantalla donde se rapee.
 - **Entrena** (`lib/entrena/`): practicar sin rival, hablando o escribiendo, sobre la
-  pista elegida. En **Calza la rima** (`calza.dart`) bajan terminaciones por cinco
-  carriles, uno por vocal, y hay que decir una palabra que rime cuando tocan la línea.
-  Para sumar una terminación, agrégala a `terminaciones` con tres ejemplos.
+  pista elegida. En **Calza la rima** (`calza.dart`) bajan retos hasta una línea y
+  hay que cumplirlos a tiempo: terminaciones, cada una en el carril de su vocal, y
+  recursos que cruzan la pista (antítesis, aliteración, símil, esdrújula, anagrama y
+  medida). Todos están en `retos.dart`, con ejemplos que las pruebas revisan. Para sumar
+  otro tipo, crea una clase `Recurso` y agrégala a `recursosDelJuego`. La ficha espera en la
+  línea lo que demora el micrófono en entregar la palabra, y esa demora se descuenta.
   En **Minuto libre** (`minuto.dart`) se rapea de corrido y al final se separan los
   versos, se pintan, se puntúan con las mismas reglas de la batalla y se dice qué practicar.
   `sesion.dart` lleva la pista, el micrófono y el reloj de los dos: otro entrenamiento
